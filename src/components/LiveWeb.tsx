@@ -7,6 +7,8 @@ import { addressOf } from './WebView';
 
 /** Whether the interface runs in the desktop app, where a web panel is a real browser. */
 export const isDesktop = typeof window !== 'undefined' && 'researchTreeDesktop' in window;
+// The desktop app looks like the system it runs on; the styles pick that up from this mark.
+if (isDesktop) document.documentElement.classList.add('desktop');
 
 /** The part of an embedded browser this panel uses. */
 interface Browser extends HTMLElement {

@@ -51,6 +51,11 @@ app.whenReady().then(async () => {
     // Kept running at full speed when covered by another window: replies and terminals carry on.
     webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, contextIsolation: true, backgroundThrottling: false },
   });
+  // The interface was sized for a browser tab. In a window of its own it is shown a little smaller,
+  // unless the user has set a zoom of their own (View menu, or Cmd and + or -), which is kept.
+  win.webContents.on('did-finish-load', () => {
+    if (win.webContents.getZoomFactor() === 1) win.webContents.setZoomFactor(0.9);
+  });
   if (await startHelper()) win.loadURL(APP_URL);
   else win.loadFile('missing.html');
 

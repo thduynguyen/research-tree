@@ -24,6 +24,8 @@ body {
   color: var(--ink);
   font: 14px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
+/* In the desktop app: the system's own font, at the size the system uses. */
+html.desktop body { font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif; font-size: 13px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--accent); }
