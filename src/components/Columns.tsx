@@ -302,6 +302,9 @@ function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripPr
   const shownLead = useRef(-1);
   // Where the divider between the two columns on screen sits, as a share of the width.
   const [divider, setDivider] = useState(share);
+  // The share the first column last had beside its branches. When the last of them is deleted
+  // it stays that wide, with the room beside it left empty, instead of jumping to the full width.
+  const [beside, setBeside] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const cells = useRef<(HTMLDivElement | null)[]>([]);
   const [width, setWidth] = useState(0);
@@ -309,6 +312,7 @@ function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripPr
 
   const count = depths.length;
   const single = count === 1 || (width > 0 && width < NARROW);
+  const alone = count === 1 && width >= NARROW ? beside : null;
   const step = single ? width : share * width;
   const stops = single ? count : count - 1;
 
@@ -323,7 +327,7 @@ function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripPr
       const cell = cells.current[i];
       if (!cell) continue;
       const grown = Math.min(1, Math.max(0, i - focus + 1));
-      const w = single ? width : width * (share + (1 - 2 * share) * grown);
+      const w = alone ? width * alone : single ? width : width * (share + (1 - 2 * share) * grown);
       const left = x - offset;
       cell.style.width = `${w}px`;
       cell.style.transform = `translateX(${left}px)`;
@@ -343,6 +347,7 @@ function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripPr
     const inUse = active.current === lead ? 'left' : active.current === lead + 1 ? 'right' : null;
     const want = resting ? leftShare(roleAt(lead), roleAt(lead + 1), sizes, inUse) : share;
     setDivider((was) => (Math.abs(was - want) < 0.0005 ? was : want));
+    if (resting && lead === 0) setBeside((was) => (was !== null && Math.abs(was - want) < 0.0005 ? was : want));
     if (resting && first && second && Math.abs(want - share) > 0.0005) {
       first.style.width = `${width * want}px`;
       first.style.transform = 'translateX(0px)';
@@ -429,6 +434,12 @@ function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripPr
               {render(depth)}
             </div>
           ))}
+          {alone && (
+            <div className="empty" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, left: alone * width }}>
+              <p>Branches open here.</p>
+              <p>Select any text on the left to ask about it or add a note.</p>
+            </div>
+          )}
           {!single && (
             <div
               className="handle x share"
@@ -600,6 +611,8 @@ export function Columns() {
       )}
       {depths.length > 0 ? (
         <Strip
+          // A different session starts afresh: no width carried over from the last one.
+          key={ws.session.id}
           depths={depths}
           keyOf={keyOf}
           render={column}
