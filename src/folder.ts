@@ -226,8 +226,9 @@ export const restoreRepo = (root: string) => call<{ ok: boolean }>('restore', { 
 
 export const saveWorkspaceFile = (path: string, content: string) => call<{ ok: boolean }>('file', { path, content });
 
-/** Clones a git repository into a folder of the workspace, and answers with that folder's place in it. */
-export const cloneRepo = (url: string, into: string) => call<{ root: string }>('clone', { url, into }).then((body) => body.root);
+/** Clones a git repository into a folder of the workspace, at a branch or tag if one is named, and answers with that folder's place in it. */
+export const cloneRepo = (url: string, into: string, branch?: string) =>
+  call<{ root: string }>('clone', { url, into, ...(branch ? { branch } : {}) }).then((body) => body.root);
 
 export async function readWorkspaceFile(path: string): Promise<ArrayBuffer> {
   const s = getSettings();

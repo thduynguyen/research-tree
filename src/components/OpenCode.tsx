@@ -11,19 +11,23 @@ interface Props {
 /** Starts a session on a git repository: clones it into the session's own folder and opens its code. */
 export function OpenCode({ projectId, onClose, onOpen }: Props) {
   const [url, setUrl] = useState('');
+  const [branch, setBranch] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
   const clone = async () => {
-    const address = url.trim();
+    // A GitHub address copied while looking at a branch names the branch itself: …/owner/name/tree/branch.
+    const [, plain, inAddress] = url.trim().match(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/tree\/(.+?)\/?$/) ?? [];
+    const address = plain ?? url.trim();
+    const wanted = branch.trim() || inAddress || '';
     const name = address.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop() ?? '';
     if (!name) return setStatus('Give the address of a git repository.');
     setBusy(true);
-    setStatus('Cloning…');
+    setStatus(wanted ? `Cloning, at ${wanted}…` : 'Cloning…');
     // The session comes first, because the code goes into its folder.
     const session = await createSession(projectId, undefined, { title: name, code: { root: '' } });
     try {
-      const root = await cloneRepo(address, `${sessionFolder(session, await dumpDb())}/${name}`);
+      const root = await cloneRepo(address, `${sessionFolder(session, await dumpDb())}/${name}`, wanted);
       const node = await db.nodes.get(session.rootNodeId);
       if (node) await putNode({ ...node, code: { root } });
       onOpen(session.id);
@@ -51,14 +55,19 @@ export function OpenCode({ projectId, onClose, onOpen }: Props) {
         <div className="card-static">
           <label htmlFor="code-url"><strong>Repository address</strong></label>
           <form
-            className="field-row"
             onSubmit={(e) => {
               e.preventDefault();
               if (!busy) void clone();
             }}
           >
-            <input id="code-url" value={url} placeholder="https://github.com/owner/name" spellCheck={false} autoFocus onChange={(e) => setUrl(e.target.value)} />
-            <button className="btn primary" type="submit" disabled={busy}>Clone</button>
+            <div className="field-row">
+              <input id="code-url" value={url} placeholder="https://github.com/owner/name" spellCheck={false} autoFocus onChange={(e) => setUrl(e.target.value)} />
+            </div>
+            <label htmlFor="code-branch"><strong>Branch or tag</strong> (optional)</label>
+            <div className="field-row">
+              <input id="code-branch" value={branch} placeholder="The repository's default branch" spellCheck={false} onChange={(e) => setBranch(e.target.value)} />
+              <button className="btn primary" type="submit" disabled={busy}>Clone</button>
+            </div>
           </form>
         </div>
         <div className="status" role="status">{status}</div>
