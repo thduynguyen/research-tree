@@ -402,3 +402,91 @@ describe('a session made for an existing folder', () => {
     expect(sessionFolder({ id: 'abcdefgh-1', title: 'Plain', rootNodeId: 'n', ...at }, dump)).toBe('Inbox/plain-abcdefgh');
   });
 });
+
+import { DEFAULT_READING, DEFAULT_SMALL, dragTo, leftShare, roleOf, sane, steady } from './layout';
+
+describe('how two columns share the width', () => {
+  const sizes = { small: DEFAULT_SMALL, reading: DEFAULT_READING };
+  const pdf = { doc: { fingerprint: 'f', title: 't', pages: 1 } };
+  const page = { web: { url: 'https://en.wikipedia.org/wiki/X' } };
+  const agent = { web: { url: 'https://claude.ai/chat/abc' } };
+  const file = { code: { root: 'r', file: 'r/a.ts' } };
+  const chat = {};
+
+  it('tells what is read from what is about it', () => {
+    expect(roleOf(pdf)).toBe('read');
+    expect(roleOf(page)).toBe('read');
+    expect(roleOf(file)).toBe('read');
+    expect(roleOf(agent)).toBe('side');
+    expect(roleOf({ web: { url: 'https://gemini.google.com/app' } })).toBe('side');
+    expect(roleOf({ web: { url: 'https://chatgpt.com/' } })).toBe('side');
+    expect(roleOf(chat)).toBe('side');
+    expect(roleOf(undefined)).toBe('side');
+  });
+
+  it('keeps a reading at its size when something about it opens beside it', () => {
+    for (const reading of [pdf, page, file]) {
+      for (const beside of [chat, agent]) {
+        expect(steady(roleOf(reading), roleOf(beside))).toBe(true);
+        // Just opened, and after a press in either panel: always the same.
+        expect(leftShare(roleOf(reading), roleOf(beside), sizes, null)).toBe(DEFAULT_READING);
+        expect(leftShare(roleOf(reading), roleOf(beside), sizes, 'left')).toBe(DEFAULT_READING);
+        expect(leftShare(roleOf(reading), roleOf(beside), sizes, 'right')).toBe(DEFAULT_READING);
+      }
+    }
+  });
+
+  it('gives the larger share to the one in use in every other pair', () => {
+    for (const [left, right] of [[page, page], [pdf, page], [chat, chat], [chat, pdf], [agent, agent]] as const) {
+      expect(steady(roleOf(left), roleOf(right))).toBe(false);
+      expect(leftShare(roleOf(left), roleOf(right), sizes, null)).toBeCloseTo(1 / 3); // a branch just opened is the larger
+      expect(leftShare(roleOf(left), roleOf(right), sizes, 'right')).toBeCloseTo(1 / 3);
+      expect(leftShare(roleOf(left), roleOf(right), sizes, 'left')).toBeCloseTo(2 / 3);
+    }
+  });
+
+  it('puts the divider where it is dragged, within limits, for a reading and its conversation', () => {
+    const drag = (at: number) => dragTo(at, 'read', 'side', sizes);
+    expect(drag(0.7).sizes.reading).toBe(0.7);
+    expect(drag(0.3).sizes.reading).toBe(0.3);
+    expect(drag(0.99).sizes.reading).toBe(0.85);
+    expect(drag(0.01).sizes.reading).toBe(0.15);
+    // It does not touch the other kind of pair's size, and makes neither panel "the one in use".
+    expect(drag(0.7).sizes.small).toBe(DEFAULT_SMALL);
+    expect(drag(0.7).inUse).toBeNull();
+    // Where it was dragged is where it then rests, whatever is pressed afterwards.
+    for (const at of [0.2, 0.5, 0.8]) {
+      for (const inUse of [null, 'left', 'right'] as const) expect(leftShare('read', 'side', drag(at).sizes, inUse)).toBe(at);
+    }
+  });
+
+  it('puts the divider where it is dragged for the other pairs too, the larger side becoming the one in use', () => {
+    for (const at of [0.15, 0.25, 0.4, 0.5, 0.6, 0.75, 0.85]) {
+      const d = dragTo(at, 'read', 'read', sizes);
+      expect(d.sizes.reading).toBe(DEFAULT_READING);
+      expect(leftShare('read', 'read', d.sizes, d.inUse)).toBeCloseTo(at);
+    }
+    expect(dragTo(0.95, 'side', 'side', sizes).sizes.small).toBeCloseTo(0.15);
+    expect(dragTo(0.95, 'side', 'side', sizes).inUse).toBe('left');
+    expect(dragTo(0.05, 'side', 'side', sizes).inUse).toBe('right');
+  });
+
+  it('never yields a share outside 15% to 85%, whatever was stored', () => {
+    const stored = [{}, { small: NaN, reading: NaN }, { small: 0, reading: 0 }, { small: 9, reading: 9 }, { small: -1, reading: 2 }, { small: 0.9 }, { reading: 0.01 }] as Partial<typeof sizes>[];
+    for (const s of stored) {
+      const made = sane(s);
+      expect(made.small).toBeGreaterThanOrEqual(0.15);
+      expect(made.small).toBeLessThanOrEqual(0.5);
+      expect(made.reading).toBeGreaterThanOrEqual(0.15);
+      expect(made.reading).toBeLessThanOrEqual(0.85);
+      for (const [l, r] of [['read', 'side'], ['read', 'read'], ['side', 'side'], ['side', 'read']] as const) {
+        for (const inUse of [null, 'left', 'right'] as const) {
+          const share = leftShare(l, r, s as typeof sizes, inUse);
+          expect(share).toBeGreaterThanOrEqual(0.15);
+          expect(share).toBeLessThanOrEqual(0.85);
+        }
+      }
+    }
+    expect(sane({})).toEqual({ small: DEFAULT_SMALL, reading: DEFAULT_READING });
+  });
+});

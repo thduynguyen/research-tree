@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useLive } from '../chat';
+import { dragTo, leftShare, roleOf, sane, type Role, type Sizes } from '../layout';
 import { kindLabel, preview } from '../tree';
 import type { TreeNode } from '../types';
 import { useWorkspace, type LevelInfo } from '../workspace';
@@ -9,6 +10,7 @@ import { Pane } from './Pane';
 
 const WIDTHS_KEY = 'rt.colWidths';
 const SHARE_KEY = 'rt.parentShare';
+const READING_KEY = 'rt.readingShare';
 const ROOT_PIN_KEY = 'rt.rootPinned';
 /** Below this width the strip shows one column at a time. */
 const NARROW = 640;
@@ -275,9 +277,10 @@ interface StripProps {
   depths: number[];
   keyOf: (depth: number) => string;
   render: (depth: number) => ReactNode;
-  /** The parent column's share of the width, the rest going to the focused column. */
-  share: number;
-  onShare: (share: number) => void;
+  /** The remembered sizes, and what each column holds: see layout.ts for the rule that uses them. */
+  sizes: Sizes;
+  onSizes: (sizes: Sizes) => void;
+  roleAt: (index: number) => Role;
 }
 
 /**
@@ -288,14 +291,15 @@ interface StripProps {
  * focused place to the parent place it narrows smoothly from one width to the
  * other. An invisible track of snap stops gives the scroller its length.
  */
-function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
-  // The smaller share is the parent's; it never reaches half, so the column in use is always the larger.
-  const share = Math.min(wanted, 0.5);
-  // The column the reader last pressed in. When it is the left one of the two on screen, the sizes swap.
+function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripProps) {
+  const sizes = sane(given);
+  // The scrolling is measured in steps of the smaller share: a column narrows to it as it becomes the parent.
+  const share = sizes.small;
+  // The column the reader last pressed in, for the pairs where the one in use is the larger.
   const active = useRef<number | null>(null);
   const shownLead = useRef(-1);
-  // Whether the two columns on screen have traded sizes, which moves the divider between them.
-  const [flipped, setFlipped] = useState(false);
+  // Where the divider between the two columns on screen sits, as a share of the width.
+  const [divider, setDivider] = useState(share);
   const scroller = useRef<HTMLDivElement>(null);
   const cells = useRef<(HTMLDivElement | null)[]>([]);
   const [width, setWidth] = useState(0);
@@ -325,7 +329,7 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
       cell.style.visibility = left < width - 1 && left + w > 1 ? 'visible' : 'hidden';
       x += w;
     }
-    // At rest with the left (parent) column in use, the two columns on screen trade sizes.
+    // At rest, the two columns on screen take the sizes the rule gives this pair (layout.ts).
     const lead = Math.round(offset / step);
     if (lead !== shownLead.current) {
       shownLead.current = lead;
@@ -333,13 +337,15 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
     }
     const first = cells.current[lead];
     const second = cells.current[lead + 1];
-    const swap = !single && !!first && !!second && active.current === lead && Math.abs(offset - lead * step) < 2;
-    setFlipped((was) => (was === swap ? was : swap));
-    if (swap && first && second) {
-      first.style.width = `${width * (1 - share)}px`;
+    const resting = !single && !!first && !!second && Math.abs(offset - lead * step) < 2;
+    const inUse = active.current === lead ? 'left' : active.current === lead + 1 ? 'right' : null;
+    const want = resting ? leftShare(roleAt(lead), roleAt(lead + 1), sizes, inUse) : share;
+    setDivider((was) => (Math.abs(was - want) < 0.0005 ? was : want));
+    if (resting && first && second && Math.abs(want - share) > 0.0005) {
+      first.style.width = `${width * want}px`;
       first.style.transform = 'translateX(0px)';
-      second.style.width = `${width * share}px`;
-      second.style.transform = `translateX(${width * (1 - share)}px)`;
+      second.style.width = `${width * (1 - want)}px`;
+      second.style.transform = `translateX(${width * want}px)`;
     }
     const left = offset > 4;
     const right = offset < (stops - 1) * step - 4;
@@ -364,7 +370,7 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
     el?.addEventListener('rt-activate', told);
     return () => el?.removeEventListener('rt-activate', told);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [width, share, count]);
+  }, [width, share, sizes.reading, count]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -376,22 +382,22 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
 
   const scrollBy = (dir: -1 | 1) => scroller.current?.scrollBy({ left: dir * step, behavior: calm() ? 'auto' : 'smooth' });
 
+  /** Puts the divider at a share of the width, as a drag or the arrow keys ask. */
+  const place = (at: number) => {
+    const lead = shownLead.current;
+    const moved = dragTo(at, roleAt(lead), roleAt(lead + 1), sizes);
+    if (moved.inUse) active.current = moved.inUse === 'left' ? lead : lead + 1;
+    onSizes(moved.sizes);
+    // Laid out with the sizes as they now are, not as they were when the drag began.
+    current.current();
+  };
   const dragShare = (e: React.PointerEvent) => {
     e.preventDefault();
     const box = scroller.current!.getBoundingClientRect();
-    // The divider sits after the smaller column when that is the left one, and after the larger when
-    // the sizes are swapped; either way the smaller column's share is what is kept.
     const handle = e.currentTarget as HTMLElement;
     handle.setPointerCapture(e.pointerId);
-    // The divider goes where it is dragged, from 15% to 85% of the width. Whichever column that
-    // makes the larger becomes the one in use, so a column can be widened past half by dragging alone.
-    const move = (ev: PointerEvent) => {
-      const at = Math.min(0.85, Math.max(0.15, (ev.clientX - box.left) / box.width));
-      active.current = at > 0.5 ? shownLead.current : shownLead.current + 1;
-      onShare(Math.min(at, 1 - at));
-      // Laid out with the sizes as they now are, not as they were when the drag began.
-      current.current();
-    };
+    // The divider goes where it is dragged; what that changes depends on the pair (layout.ts).
+    const move = (ev: PointerEvent) => place((ev.clientX - box.left) / box.width);
     const end = (ev: Event) => {
       // Where the pointer is let go is where the divider ends up, even if no movement was reported there.
       if (ev.type === 'pointerup') move(ev as PointerEvent);
@@ -424,15 +430,15 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
           {!single && (
             <div
               className="handle x share"
-              style={{ left: (flipped ? 1 - share : share) * width }}
+              style={{ left: divider * width }}
               role="separator"
               aria-orientation="vertical"
               aria-label="Resize the parent and focused columns"
               tabIndex={0}
               onPointerDown={dragShare}
               onKeyDown={(e) => {
-                if (e.key === (flipped ? 'ArrowRight' : 'ArrowLeft')) onShare(Math.max(0.15, share - 0.03));
-                if (e.key === (flipped ? 'ArrowLeft' : 'ArrowRight')) onShare(Math.min(0.5, share + 0.03));
+                if (e.key === 'ArrowLeft') place(divider - 0.03);
+                if (e.key === 'ArrowRight') place(divider + 0.03);
               }}
             />
           )}
@@ -484,18 +490,19 @@ export function Columns() {
   const leave = useRef(0);
   const narrowWindow = useNarrowWindow();
   const [widths, setWidths] = useState(loadWidths);
-  const [share, setShare] = useState(() => Number(localStorage.getItem(SHARE_KEY)) || 1 / 3);
+  const [sizes, setSizes] = useState<Sizes>(() => sane({ small: Number(localStorage.getItem(SHARE_KEY)) || undefined, reading: Number(localStorage.getItem(READING_KEY)) || undefined }));
   const [rootPinned, setRootPinned] = useState(() => localStorage.getItem(ROOT_PIN_KEY) !== 'false');
   const [rootPeek, setRootPeek] = useState(false);
   useEffect(() => {
     try {
       localStorage.setItem(WIDTHS_KEY, JSON.stringify(widths));
-      localStorage.setItem(SHARE_KEY, String(share));
+      localStorage.setItem(SHARE_KEY, String(sizes.small));
+      localStorage.setItem(READING_KEY, String(sizes.reading));
       localStorage.setItem(ROOT_PIN_KEY, String(rootPinned));
     } catch {
       // Sizes then last for this tab only.
     }
-  }, [widths, share, rootPinned]);
+  }, [widths, sizes, rootPinned]);
 
   // Make a requested node's level the focused column. Its panel may not be
   // rendered yet (a branch just created), so the request stays open until it is.
@@ -516,7 +523,7 @@ export function Columns() {
     if (!cell || !strip) return;
     const index = Number(cell.dataset.index);
     const single = strip.clientWidth < NARROW;
-    const left = single ? index * strip.clientWidth : Math.max(0, index - 1) * Math.min(share, 0.45) * strip.clientWidth;
+    const left = single ? index * strip.clientWidth : Math.max(0, index - 1) * sizes.small * strip.clientWidth;
     strip.scrollTo({ left, behavior: calm() ? 'auto' : 'smooth' });
   });
 
@@ -590,7 +597,15 @@ export function Columns() {
         </div>
       )}
       {depths.length > 0 ? (
-        <Strip depths={depths} keyOf={keyOf} render={column} share={share} onShare={setShare} />
+        <Strip
+          depths={depths}
+          keyOf={keyOf}
+          render={column}
+          sizes={sizes}
+          onSizes={setSizes}
+          // What the column at a place in the strip holds: the first panel, or the branch its level shows.
+          roleAt={(i) => roleOf(depths[i] === 0 ? root : ws.levels[depths[i] - 1]?.selected ?? undefined)}
+        />
       ) : (
         <div className="empty">
           <p>Branches open here.</p>

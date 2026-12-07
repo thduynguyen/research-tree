@@ -1,5 +1,6 @@
 import { createElement, useEffect, useRef, useState } from 'react';
 import { db, putNode, putSession } from '../db';
+import { AGENT_SITE } from '../layout';
 import { WEB_KEY, type TreeNode } from '../types';
 import type { Mark } from './MessageBody';
 import { FRAME_SELECTION } from './SelectionPopover';
@@ -152,7 +153,6 @@ const IN_PAGE = `(() => {
  * so the panel holds the conversation itself. It presses the site's own control, once the list has
  * appeared; the user can open the list again and it stays open.
  */
-const AGENT_SITE = /^https:\/\/(claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com)\//;
 const FOLD_LIST = `(() => {
   let tries = 0;
   const go = () => {
