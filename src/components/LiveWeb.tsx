@@ -181,7 +181,12 @@ export const webZoom = () => {
   const saved = Number(localStorage.getItem(ZOOM_KEY));
   return saved >= 0.5 && saved <= 1.5 ? saved : 0.75;
 };
-export const setWebZoom = (value: number) => localStorage.setItem(ZOOM_KEY, String(value));
+/** Announced when the size is changed, so that pages already open take it at once. */
+const ZOOM_CHANGED = 'rt-web-zoom';
+export const setWebZoom = (value: number) => {
+  localStorage.setItem(ZOOM_KEY, String(value));
+  window.dispatchEvent(new Event(ZOOM_CHANGED));
+};
 const AGENT_KEY = 'rt.webAgent';
 /** The agent a selection is taken to: one of the web agents, or 'chat' for the app's own chat panel. */
 export const webAgent = () => {
@@ -450,6 +455,19 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
     };
     // A press inside the page tells the columns that this panel is the one in use.
     const used = () => el.dispatchEvent(new CustomEvent('rt-activate', { bubbles: true }));
+    // The size is given again whenever the page moves on, since a site can come with a size of its
+    // own remembered, and whenever the setting changes.
+    const resize = () => {
+      if (!pageReady.current) return;
+      zoom.current = webZoom();
+      try {
+        el.setZoomFactor(zoom.current);
+      } catch {
+        // Not ready.
+      }
+    };
+    el.addEventListener('did-navigate', resize);
+    window.addEventListener(ZOOM_CHANGED, resize);
     el.addEventListener('focus', used);
     el.addEventListener('dom-ready', ready);
     el.addEventListener('console-message', heard);
@@ -459,6 +477,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
     el.addEventListener('page-title-updated', named);
     return () => {
       el.removeEventListener('did-stop-loading', settled);
+      el.removeEventListener('did-navigate', resize);
+      window.removeEventListener(ZOOM_CHANGED, resize);
       el.removeEventListener('focus', used);
       el.removeEventListener('dom-ready', ready);
       el.removeEventListener('console-message', heard);

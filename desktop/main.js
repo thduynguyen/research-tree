@@ -1,7 +1,7 @@
 // Research Tree as a desktop app: the same interface in a window of its own, with real browser
 // panels inside it. The local helper, which gives the interface its terminal, files and git, is
 // started along with the app when it is not already running.
-const { app, BrowserWindow, nativeTheme, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, nativeTheme, session, shell, webContents } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -58,6 +58,37 @@ app.whenReady().then(async () => {
   });
   if (await startHelper()) win.loadURL(APP_URL);
   else win.loadFile('missing.html');
+
+  // The menu's own commands, so that they do what a user of this app means by them. Reload reloads
+  // the app, wherever the cursor is; without this it reloaded only the page in the panel last
+  // clicked in. Zoom changes the page in the web panel being used, or the app's interface when the
+  // cursor is not in one.
+  const inUse = () => webContents.getFocusedWebContents() ?? win.webContents;
+  const zoomBy = (step) => {
+    const target = inUse();
+    target.setZoomFactor(step === 0 ? (target === win.webContents ? 0.9 : 0.75) : Math.min(3, Math.max(0.3, Math.round((target.getZoomFactor() + step) * 100) / 100)));
+  };
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+      { role: 'editMenu' },
+      {
+        label: 'View',
+        submenu: [
+          { label: 'Reload Research Tree', accelerator: 'CmdOrCtrl+R', click: () => win.webContents.reload() },
+          { label: 'Reload This Web Panel', accelerator: 'CmdOrCtrl+Shift+R', click: () => inUse() !== win.webContents && inUse().reload() },
+          { type: 'separator' },
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => zoomBy(0.1) },
+          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoomBy(-0.1) },
+          { label: 'Reset Zoom', accelerator: 'CmdOrCtrl+0', click: () => zoomBy(0) },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+          { role: 'toggleDevTools' },
+        ],
+      },
+      { role: 'windowMenu' },
+    ]),
+  );
 
   // A link that asks for a new window opens in the user's own browser. Inside a browser panel a
   // new window (a sign-in pop-up, say) opens within the app, with the same sign-ins.

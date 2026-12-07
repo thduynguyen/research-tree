@@ -186,7 +186,7 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
                   {[0.6, 0.67, 0.75, 0.8, 0.9, 1].map((z) => <option key={z} value={String(z)}>{Math.round(z * 100)}%</option>)}
                 </select>
               </div>
-              <div className="hint">Takes effect when a page is next loaded or reloaded.</div>
+              <div className="hint">Applies to every open web panel at once. Cmd and + or - changes only the panel you are in, until its page next loads.</div>
             </div>
           </>
         )}
