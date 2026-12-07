@@ -221,6 +221,14 @@ export const readRoot = (root: string) => call<{ files: WorkspaceFile[]; repo?: 
 /** The files under any folder of the workspace, named from that folder. */
 export const listRoot = (root: string) => readRoot(root).then((body) => body.files);
 
+/** The branches and tags of a repository, asked of its remote before anything is cloned. */
+export interface RepoRefs {
+  default: string;
+  branches: string[];
+  tags: string[];
+}
+export const repoRefs = (url: string) => call<RepoRefs>(`refs?url=${encodeURIComponent(url)}`);
+
 /** Clones a recorded repository again, at its recorded commit and with its recorded changes. */
 export const restoreRepo = (root: string) => call<{ ok: boolean }>('restore', { root });
 

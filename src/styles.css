@@ -380,6 +380,12 @@ h2, h3 { margin: 0; }
 .queue li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue li::before { content: 'queued'; flex: none; font-size: 11px; }
 /* What can be opened beside a panel. */
+.ref-list { display: flex; flex-direction: column; margin-top: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.ref-item { display: flex; justify-content: space-between; gap: 12px; min-height: 28px; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ref-item:hover, .ref-item.chosen { background: var(--accent-tint); }
+.ref-item strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-item span { flex: none; color: var(--muted); }
+.ref-more { margin: 0; padding: 4px 10px; font-size: 12px; color: var(--muted); }
 .add-menu { position: fixed; z-index: 60; min-width: 220px; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18); }
 .add-menu-title { padding: 6px 10px 4px; font-size: 12px; color: var(--muted); }
 .add-menu button { min-height: 30px; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
