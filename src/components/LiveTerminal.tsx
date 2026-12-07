@@ -8,8 +8,8 @@ import type { TreeNode } from '../types';
 
 const THEME_KEY = 'rt.termTheme';
 const THEME_CHANGED = 'rt-term-theme';
-/** 'black' for a black terminal; anything else follows the app's own light or dark look. */
-export const termTheme = () => (localStorage.getItem(THEME_KEY) === 'black' ? 'black' : 'app');
+/** 'black' for a black terminal, which is how it starts out; 'app' follows the app's own light or dark look. */
+export const termTheme = () => (localStorage.getItem(THEME_KEY) === 'app' ? 'app' : 'black');
 export function setTermTheme(value: string) {
   localStorage.setItem(THEME_KEY, value);
   // Terminals already open change at once.

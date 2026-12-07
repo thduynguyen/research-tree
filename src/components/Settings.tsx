@@ -210,8 +210,8 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
           <div className="field-row">
             <label htmlFor="term-theme"><strong>Colours</strong></label>
             <select id="term-theme" defaultValue={termTheme()} onChange={(e) => setTermTheme(e.target.value)}>
-              <option value="app">Same as the app</option>
               <option value="black">Black</option>
+              <option value="app">Same as the app</option>
             </select>
           </div>
         </div>
