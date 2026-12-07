@@ -13,7 +13,7 @@ import { listRoot, readRoot, readWorkspaceFile, restoreRepo, saveWorkspaceFile, 
 import { fuzzyScore, locate } from '../text';
 import type { TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
-import type { Mark } from './MessageBody';
+import { MessageBody, type Mark } from './MessageBody';
 import { FRAME_SELECTION } from './SelectionPopover';
 
 const VIM_KEY = 'rt.vim';
@@ -21,6 +21,19 @@ const VIM_KEY = 'rt.vim';
 /** Marks on a file's text are filed under this key, one per file. */
 export const codeKey = (path: string) => `code:${path}`;
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i;
+const MARKDOWN = /\.(md|markdown|mdx)$/i;
+const RENDER_KEY = 'rt.mdRendered';
+
+/** Where a link or picture written in a file points, as a path in the workspace; null for an address elsewhere. */
+function beside(file: string, href: string): string | null {
+  if (!href || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return null;
+  const parts = href.startsWith('/') ? [] : file.split('/').slice(0, -1);
+  for (const part of decodeURI(href.split(/[?#]/)[0]).split('/')) {
+    if (part === '..') parts.pop();
+    else if (part && part !== '.') parts.push(part);
+  }
+  return parts.join('/');
+}
 
 /** Finds a file by a few letters of its name, as editors do with their "go to file" box. */
 function Palette({ files, onPick, onClose }: { files: WorkspaceFile[]; onPick: (file: WorkspaceFile, where: 'beside' | 'below') => void; onClose: () => void }) {
@@ -255,6 +268,19 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
   const [image, setImage] = useState('');
   const [vimOn, setVimOn] = useState(() => localStorage.getItem(VIM_KEY) === '1');
   const save = useRef<() => void>(() => undefined);
+  // A markdown file can be shown as it reads, not as it is written. The editor stays underneath
+  // with its text and its unsaved edits, and is what the reading view is made from.
+  const isMarkdown = !!path && MARKDOWN.test(path);
+  const [renderOn, setRenderOn] = useState(() => localStorage.getItem(RENDER_KEY) === '1');
+  const rendering = isMarkdown && renderOn;
+  const renderingNow = useRef(rendering);
+  renderingNow.current = rendering;
+  const [reading, setReading] = useState('');
+  const pictures = useRef(new Map<string, string>());
+  useEffect(() => {
+    const made = pictures.current;
+    return () => made.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
   // The file's text as it is on disk, to tell whether the editor differs from it.
   const onDisk = useRef('');
   const markSlot = useRef<Compartment | null>(null);
@@ -338,6 +364,7 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
               ...(dark ? [oneDark] : []),
               EditorView.updateListener.of((update) => {
                 if (update.docChanged) {
+                  if (renderingNow.current) setReading(update.state.doc.toString());
                   // Unsaved means different from the file on disk: undoing back to it clears the mark.
                   setDirty(update.state.doc.toString() !== onDisk.current);
                   setStatus('');
@@ -388,6 +415,13 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
       if (blob) URL.revokeObjectURL(blob);
     };
   }, [path, vimOn]);
+
+  // The reading view shows the editor's text as it is now, saved or not.
+  useEffect(() => {
+    if (rendering) setReading(view.current?.state.doc.toString() ?? '');
+    // Back in the editor, it has to measure itself again: it was hidden.
+    else view.current?.requestMeasure();
+  }, [rendering, made]);
 
   // The file list marks a file that has unsaved edits.
   useEffect(() => {
@@ -448,6 +482,20 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
         </button>
         <span className="hint" role="status">{status}</span>
         {path && !image && <button type="button" className="btn" disabled={!dirty} onClick={() => save.current()}>Save</button>}
+        {isMarkdown && (
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={renderOn}
+            title={renderOn ? 'Show the markdown as it is written, to edit it' : 'Show the markdown as it reads'}
+            onClick={() => {
+              setRenderOn(!renderOn);
+              localStorage.setItem(RENDER_KEY, renderOn ? '0' : '1');
+            }}
+          >
+            {renderOn ? 'Edit source' : 'Rendered'}
+          </button>
+        )}
         <label className="code-vim" title="Use vim keys in the editor">
           <input
             type="checkbox"
@@ -468,10 +516,52 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
         </p>
       )}
       {image && <div className="code-image"><img src={image} alt={shown} /></div>}
+      {rendering && !image && path && (
+        <div
+          className="code-rendered"
+          // A picture named by a path beside the file is fetched from the workspace when the page cannot load it itself.
+          onErrorCapture={(e) => {
+            const img = e.target as HTMLImageElement;
+            const at = img.tagName === 'IMG' && !img.dataset.tried ? beside(path, img.getAttribute('src') ?? '') : null;
+            if (!at) return;
+            img.dataset.tried = '1';
+            const known = pictures.current.get(at);
+            if (known) return void (img.src = known);
+            void readWorkspaceFile(at).then((bytes) => {
+              const url = URL.createObjectURL(new Blob([bytes], { type: at.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : 'image/*' }));
+              pictures.current.set(at, url);
+              img.src = url;
+            }, () => undefined);
+          }}
+        >
+          <MessageBody
+            nodeId={node.id}
+            messageId={codeKey(path)}
+            role="assistant"
+            content={reading}
+            streaming={false}
+            marks={marks}
+            onOpen={onOpen}
+            onHighlight={onHighlight}
+            onHover={onHover}
+            // A link to another file of the repository opens that file beside this one.
+            onLink={(_url, link) => {
+              const href = link.getAttribute('href') ?? '';
+              // A link to a place in this page: left alone, as the app's own address must not change.
+              if (href.startsWith('#')) return true;
+              const at = beside(path, href);
+              const file = at ? files?.find((f) => f.path === at) : undefined;
+              if (file) open(file, 'beside');
+              // A link that leads nowhere in the workspace must not take the app's window anywhere.
+              return !!at;
+            }}
+          />
+        </div>
+      )}
       <div
         className="code-host"
         ref={host}
-        hidden={!!image || !path}
+        hidden={!!image || !path || rendering}
         onClick={(e) => {
           const mark = (e.target as HTMLElement).closest<HTMLElement>('mark[data-hl], mark[data-child]');
           if (mark?.dataset.child) onOpen(mark.dataset.child, mark.getBoundingClientRect());

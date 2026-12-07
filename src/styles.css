@@ -295,6 +295,10 @@ h2, h3 { margin: 0; }
 .code-host mark.active { box-shadow: 0 0 0 2px var(--accent); }
 .code-host mark.detached { background: none; border-bottom: 2px dashed var(--accent); border-radius: 0; }
 .code-host { flex: 1; min-height: 0; overflow: hidden; }
+.code-host[hidden] { display: none; }
+.code-rendered { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 32px; }
+.code-rendered .body { max-width: 760px; }
+.code-rendered img { max-width: 100%; }
 .code-host .cm-editor { height: 100%; font-size: 13px; }
 .code-host .cm-scroller { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; }
 .code-host .cm-editor.cm-focused { outline: none; }
