@@ -1,3 +1,4 @@
+import { setTermTheme, termTheme } from './LiveTerminal';
 import { useState } from 'react';
 import { cleanUrl, serverExtras, keyedProviders, providers, type Provider } from '../providers';
 import { updateSettings, useSettings, type GithubConfig } from '../settings';
@@ -203,6 +204,17 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
             </div>
           </>
         )}
+
+        <h3>Terminal</h3>
+        <div className="card-static">
+          <div className="field-row">
+            <label htmlFor="term-theme"><strong>Colours</strong></label>
+            <select id="term-theme" defaultValue={termTheme()} onChange={(e) => setTermTheme(e.target.value)}>
+              <option value="app">Same as the app</option>
+              <option value="black">Black</option>
+            </select>
+          </div>
+        </div>
 
         <h3>Send pages from your browser</h3>
         <p className="hint">
