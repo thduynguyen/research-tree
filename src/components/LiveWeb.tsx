@@ -175,6 +175,13 @@ export const WEB_AGENTS: Record<string, { name: string; url: string }> = {
   chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/' },
   gemini: { name: 'Gemini', url: 'https://gemini.google.com/app' },
 };
+const ZOOM_KEY = 'rt.webZoom';
+/** How large pages in web panels are shown, as a share of their natural size. */
+export const webZoom = () => {
+  const saved = Number(localStorage.getItem(ZOOM_KEY));
+  return saved >= 0.5 && saved <= 1.5 ? saved : 0.75;
+};
+export const setWebZoom = (value: number) => localStorage.setItem(ZOOM_KEY, String(value));
 const AGENT_KEY = 'rt.webAgent';
 /** The agent a selection is taken to: one of the web agents, or 'chat' for the app's own chat panel. */
 export const webAgent = () => {
@@ -331,8 +338,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
         .executeJavaScript(IN_PAGE)
         .then(draw)
         .catch(() => undefined);
-      // An agent's page is laid out for a full window; in a panel it reads better a little smaller.
-      zoom.current = AGENT_SITE.test(el.getURL()) ? 0.85 : 1;
+      // Sites are laid out for a full window; in a panel they read better smaller. The size is the user's to set.
+      zoom.current = webZoom();
       el.setZoomFactor(zoom.current);
       if (AGENT_SITE.test(el.getURL())) {
         void el.executeJavaScript(FOLD_LIST).catch(() => undefined);

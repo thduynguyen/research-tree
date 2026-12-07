@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cleanUrl, serverExtras, keyedProviders, providers, type Provider } from '../providers';
 import { updateSettings, useSettings, type GithubConfig } from '../settings';
-import { WEB_AGENTS, isDesktop, setWebAgent, webAgent } from './LiveWeb';
+import { WEB_AGENTS, isDesktop, setWebAgent, setWebZoom, webAgent, webZoom } from './LiveWeb';
 
 function ProviderCard({ provider }: { provider: Provider }) {
   const settings = useSettings();
@@ -180,6 +180,13 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
                   <option value="chat">The app's own chat panel</option>
                 </select>
               </div>
+              <div className="field-row">
+                <label htmlFor="web-zoom"><strong>Size of pages in web panels</strong></label>
+                <select id="web-zoom" defaultValue={String(webZoom())} onChange={(e) => setWebZoom(Number(e.target.value))}>
+                  {[0.6, 0.67, 0.75, 0.8, 0.9, 1].map((z) => <option key={z} value={String(z)}>{Math.round(z * 100)}%</option>)}
+                </select>
+              </div>
+              <div className="hint">Takes effect when a page is next loaded or reloaded.</div>
             </div>
           </>
         )}
