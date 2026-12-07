@@ -6,7 +6,9 @@
     "test": "vitest run",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "npm --prefix desktop start",
+    "desktop": "npm --prefix desktop start"
   },
   "keywords": [],
   "author": "",
