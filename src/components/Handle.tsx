@@ -21,14 +21,18 @@ export function Handle({ label, axis = 'x', min = 160, max = 1600, onChange }: P
     e.preventDefault();
     const from = axis === 'x' ? e.clientX : e.clientY;
     const size = sizeOf(e.currentTarget);
+    // The divider keeps the pointer for the whole drag, so that the drag goes on, and ends, even with
+    // the pointer over a page shown in a frame, which would otherwise take the movements for itself.
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => onChange(clamp(size + (axis === 'x' ? ev.clientX : ev.clientY) - from));
     const end = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointermove', move);
+      for (const over of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.removeEventListener(over, end);
       document.body.classList.remove('resizing-x', 'resizing-y');
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
+    handle.addEventListener('pointermove', move);
+    for (const over of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(over, end);
     document.body.classList.add(`resizing-${axis}`);
   };
 

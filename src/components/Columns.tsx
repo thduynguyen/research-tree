@@ -294,6 +294,8 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
   // The column the reader last pressed in. When it is the left one of the two on screen, the sizes swap.
   const active = useRef<number | null>(null);
   const shownLead = useRef(-1);
+  // Whether the two columns on screen have traded sizes, which moves the divider between them.
+  const [flipped, setFlipped] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const cells = useRef<(HTMLDivElement | null)[]>([]);
   const [width, setWidth] = useState(0);
@@ -331,7 +333,9 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
     }
     const first = cells.current[lead];
     const second = cells.current[lead + 1];
-    if (!single && first && second && active.current === lead && Math.abs(offset - lead * step) < 2) {
+    const swap = !single && !!first && !!second && active.current === lead && Math.abs(offset - lead * step) < 2;
+    setFlipped((was) => (was === swap ? was : swap));
+    if (swap && first && second) {
       first.style.width = `${width * (1 - share)}px`;
       first.style.transform = 'translateX(0px)';
       second.style.width = `${width * share}px`;
@@ -372,14 +376,22 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
   const dragShare = (e: React.PointerEvent) => {
     e.preventDefault();
     const box = scroller.current!.getBoundingClientRect();
-    const move = (ev: PointerEvent) => onShare(Math.min(0.45, Math.max(0.2, (ev.clientX - box.left) / box.width)));
+    // The divider sits after the smaller column when that is the left one, and after the larger when
+    // the sizes are swapped; either way the smaller column's share is what is kept.
+    const swapped = flipped;
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const at = (ev.clientX - box.left) / box.width;
+      onShare(Math.min(0.45, Math.max(0.2, swapped ? 1 - at : at)));
+    };
     const end = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointermove', move);
+      for (const over of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.removeEventListener(over, end);
       document.body.classList.remove('resizing-x');
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
+    handle.addEventListener('pointermove', move);
+    for (const over of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(over, end);
     document.body.classList.add('resizing-x');
   };
 
@@ -403,15 +415,15 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
           {!single && (
             <div
               className="handle x share"
-              style={{ left: share * width }}
+              style={{ left: (flipped ? 1 - share : share) * width }}
               role="separator"
               aria-orientation="vertical"
               aria-label="Resize the parent and focused columns"
               tabIndex={0}
               onPointerDown={dragShare}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft') onShare(Math.max(0.2, share - 0.03));
-                if (e.key === 'ArrowRight') onShare(Math.min(0.6, share + 0.03));
+                if (e.key === (flipped ? 'ArrowRight' : 'ArrowLeft')) onShare(Math.max(0.2, share - 0.03));
+                if (e.key === (flipped ? 'ArrowLeft' : 'ArrowRight')) onShare(Math.min(0.45, share + 0.03));
               }}
             />
           )}

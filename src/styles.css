@@ -566,3 +566,6 @@ mark[data-kind='ask'] { border-bottom-color: var(--accent); }
 /* The level that lets the model act unasked is marked, so it is never on unnoticed. */
 .scope.danger select { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .scope select { flex: 1 1 140px; min-width: 0; min-height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12px; }
+
+/* While a divider is dragged, pages in frames let the pointer through to it. */
+body.resizing-x webview, body.resizing-x iframe, body.resizing-y webview, body.resizing-y iframe { pointer-events: none; }
