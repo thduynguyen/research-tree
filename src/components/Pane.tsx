@@ -5,7 +5,8 @@ import { kindLabel, pathFrom, preview, summarize } from '../tree';
 import { MAX_PINNED, freshNotes, useWorkspace } from '../workspace';
 import { Composer } from './Composer';
 import { LiveTerminal } from './LiveTerminal';
-import { LiveWeb, isDesktop } from './LiveWeb';
+import { LiveWeb, WEB_AGENTS, isDesktop, webAgent } from './LiveWeb';
+import { hasFolder } from '../folder';
 import { CodeFolder, CodeView } from './CodeView';
 import { WebView } from './WebView';
 import { IconButton } from './Icon';
@@ -276,6 +277,25 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   // Menus that float over the text are drawn outside the panel. Inside it they
   // would be placed relative to the panel and cut off at its edges.
   const float = (menu: ReactNode) => createPortal(menu, document.body);
+  // The menu of panels that can be opened as a branch of this one, and where on screen it is shown.
+  const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!adding) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('.add-menu, .pane-actions')) setAdding(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [adding]);
+  const open = (fields: Parameters<typeof ws.attach>[1]) => {
+    setAdding(null);
+    void ws.attach(nodeId, fields);
+  };
+  const agent = webAgent();
 
   const confirmingHere = doomed === node.id && !marked;
 
@@ -291,7 +311,14 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
       onMouseEnter={() => { hovering.current = true; }}
       onMouseLeave={() => { hovering.current = false; }}
     >
-      <header className={confirmingHere ? 'pane-head confirming' : 'pane-head'}>
+      <header
+        className={confirmingHere ? 'pane-head confirming' : 'pane-head'}
+        // A right-click on a panel's header offers what can be opened beside it; so does its + button.
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setAdding({ x: Math.min(e.clientX, window.innerWidth - 240), y: Math.min(e.clientY, window.innerHeight - 220) });
+        }}
+      >
         {isBranch ? (
           <div className="pane-name">
             <span className="depth">{depth}</span>
@@ -303,6 +330,16 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
           </div>
         )}
         <div className="pane-actions">
+          <IconButton
+            icon="plus"
+            pressed={!!adding}
+            label="Open a new panel beside this one, as its branch (or right-click the header)"
+            onClick={() => {
+              // Shown under the button, which has just been given the focus by the press.
+              const at = (document.activeElement as HTMLElement | null)?.getBoundingClientRect();
+              setAdding(adding || !at ? null : { x: Math.min(at.left, window.innerWidth - 240), y: at.bottom + 4 });
+            }}
+          />
           {node.doc && (
             <IconButton icon="search" pressed={finding} label="Find in this PDF (Ctrl+F or ⌘F with the pointer over it)" onClick={() => setFinding(!finding)} />
           )}
@@ -390,6 +427,21 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
         )}
       </header>
 
+      {adding &&
+        float(
+          <div className="add-menu" role="menu" aria-label="Open beside this panel" style={{ left: adding.x, top: adding.y }}>
+            <div className="add-menu-title">Open beside this, as its branch</div>
+            <button role="menuitem" autoFocus onClick={() => open({ title: 'New conversation' })}>Conversation</button>
+            {isDesktop &&
+              Object.entries(WEB_AGENTS).map(([id, a]) => (
+                <button key={id} role="menuitem" onClick={() => open({ title: a.name, web: { url: a.url } })}>
+                  {a.name}{id === agent ? ' (your Ask AI agent)' : ''}
+                </button>
+              ))}
+            {hasFolder() && <button role="menuitem" onClick={() => open({ title: 'Web page', web: { url: '' } })}>Web page</button>}
+            {hasFolder() && <button role="menuitem" onClick={() => open({ title: 'Terminal', terminal: '' })}>Terminal</button>}
+          </div>,
+        )}
       {node.doc && <div className="find-slot" ref={setFindSlot} />}
       <div className={`pane-body${liveShell || node.code || liveWeb ? ' with-shell' : ''}`}>
       {liveWeb && <LiveWeb key={node.id} node={node} marks={marksIn(WEB_KEY)} onOpen={openMark} onHighlight={openHighlight} />}
@@ -481,8 +533,10 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
           <p className="hint">
             {node.terminal !== undefined
               ? 'Type a command to run it in the project folder on this computer. Select any output to ask about it in a branch.'
-              : node.parentId
-                ? 'Ask about the selected passage.'
+              : node.parentId && !node.anchor
+                ? 'Ask anything. This conversation is a branch of the panel it was opened from, and knows what is in it.'
+                : node.parentId
+                  ? 'Ask about the selected passage.'
                 : 'Ask a question to start. Then select any text in a reply to open a branch on it.'}
           </p>
         )}

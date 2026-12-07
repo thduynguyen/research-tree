@@ -377,6 +377,12 @@ h2, h3 { margin: 0; }
 .queue li { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
 .queue li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue li::before { content: 'queued'; flex: none; font-size: 11px; }
+/* What can be opened beside a panel. */
+.add-menu { position: fixed; z-index: 60; min-width: 220px; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18); }
+.add-menu-title { padding: 6px 10px 4px; font-size: 12px; color: var(--muted); }
+.add-menu button { min-height: 30px; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.add-menu button:hover, .add-menu button:focus-visible { background: var(--line); outline: 0; }
+.counter .dots { margin-right: 4px; font-weight: 700; }
 /* A step waiting for the user's yes or no. */
 .approval { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 8px; background: var(--panel); font-size: 13px; }
 .approval-ask { font-weight: 600; }

@@ -99,9 +99,11 @@ function Level({ info, width }: { info: LevelInfo; width?: number }) {
         className="btn counter"
         aria-expanded={menu}
         aria-haspopup="menu"
-        title="List all branches at this level"
+        title="All panels in this column: choose one to go to it"
+        aria-label={`All panels in this column, now showing ${position(n)}`}
         onClick={() => setMenu((v) => !v)}
       >
+        <span className="dots" aria-hidden="true">⋮</span>
         {position(n)}
       </button>
     ) : null;
