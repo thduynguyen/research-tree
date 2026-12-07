@@ -290,7 +290,7 @@ interface StripProps {
  */
 function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
   // The smaller share is the parent's; it never reaches half, so the column in use is always the larger.
-  const share = Math.min(wanted, 0.45);
+  const share = Math.min(wanted, 0.5);
   // The column the reader last pressed in. When it is the left one of the two on screen, the sizes swap.
   const active = useRef<number | null>(null);
   const shownLead = useRef(-1);
@@ -346,6 +346,9 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
     setMore((cur) => (cur.left === left && cur.right === right ? cur : { left, right }));
   };
   useLayoutEffect(layout);
+  // The layout of the latest render, for code that outlives a render (a drag in progress).
+  const current = useRef(layout);
+  current.current = layout;
   const use = (i: number) => {
     if (active.current === i) return;
     active.current = i;
@@ -378,14 +381,20 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
     const box = scroller.current!.getBoundingClientRect();
     // The divider sits after the smaller column when that is the left one, and after the larger when
     // the sizes are swapped; either way the smaller column's share is what is kept.
-    const swapped = flipped;
     const handle = e.currentTarget as HTMLElement;
     handle.setPointerCapture(e.pointerId);
+    // The divider goes where it is dragged, from 15% to 85% of the width. Whichever column that
+    // makes the larger becomes the one in use, so a column can be widened past half by dragging alone.
     const move = (ev: PointerEvent) => {
-      const at = (ev.clientX - box.left) / box.width;
-      onShare(Math.min(0.45, Math.max(0.2, swapped ? 1 - at : at)));
+      const at = Math.min(0.85, Math.max(0.15, (ev.clientX - box.left) / box.width));
+      active.current = at > 0.5 ? shownLead.current : shownLead.current + 1;
+      onShare(Math.min(at, 1 - at));
+      // Laid out with the sizes as they now are, not as they were when the drag began.
+      current.current();
     };
-    const end = () => {
+    const end = (ev: Event) => {
+      // Where the pointer is let go is where the divider ends up, even if no movement was reported there.
+      if (ev.type === 'pointerup') move(ev as PointerEvent);
       handle.removeEventListener('pointermove', move);
       for (const over of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.removeEventListener(over, end);
       document.body.classList.remove('resizing-x');
@@ -422,8 +431,8 @@ function Strip({ depths, keyOf, render, share: wanted, onShare }: StripProps) {
               tabIndex={0}
               onPointerDown={dragShare}
               onKeyDown={(e) => {
-                if (e.key === (flipped ? 'ArrowRight' : 'ArrowLeft')) onShare(Math.max(0.2, share - 0.03));
-                if (e.key === (flipped ? 'ArrowLeft' : 'ArrowRight')) onShare(Math.min(0.45, share + 0.03));
+                if (e.key === (flipped ? 'ArrowRight' : 'ArrowLeft')) onShare(Math.max(0.15, share - 0.03));
+                if (e.key === (flipped ? 'ArrowLeft' : 'ArrowRight')) onShare(Math.min(0.5, share + 0.03));
               }}
             />
           )}
