@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { pageOf } from '../types';
+import { workspacePath, WORKSPACE } from '../folder';
+import { AGENT_SITE } from '../layout';
+import { pageOf, type TreeNode } from '../types';
+import { pasteToTerminal } from './LiveTerminal';
 import { useWorkspace } from '../workspace';
 import { db } from '../db';
 import { WEB_AGENTS, isDesktop, webAgent } from './LiveWeb';
@@ -11,6 +14,8 @@ interface Target {
   start: number;
   end: number;
   quote: string;
+  /** In a file of code: the first and last line of the passage. */
+  lines?: [number, number];
   x: number;
   y: number;
   /** Drops the selection, when it is not in this document. */
@@ -62,6 +67,39 @@ export function readSelection(doc: Document = document, shift = { x: 0, y: 0 }):
 const COLOR_KEY = 'rt.color';
 
 /**
+ * A passage as it is handed to a program in a terminal: the passage, and where it is from, named
+ * so that the program can open the file or the page itself. It ends without a request: the reader
+ * types what they want done.
+ */
+async function forTerminal(byId: Map<string, TreeNode>, target: Target): Promise<string> {
+  const root = await workspacePath();
+  // "@" makes the command-line agents take the file in at once, but only a path without spaces can be written that way.
+  const file = (path: string) => {
+    const full = root ? `${root}/${path}` : path;
+    return /\s/.test(full) ? `the file "${full}"` : `@${full}`;
+  };
+  const from = byId.get(target.nodeId);
+  let where = '';
+  let direct = false;
+  // The passage itself may be in a conversation or a note; what is being read is then further up.
+  for (let cur = from; cur && !where; cur = cur.parentId ? byId.get(cur.parentId) : undefined) {
+    direct = cur === from;
+    if (cur.code?.file) {
+      const [first, last] = (direct && target.lines) || [0, 0];
+      where = file(cur.code.file) + (first ? (first === last ? `, line ${first}` : `, lines ${first} to ${last}`) : '');
+    } else if (cur.code?.root) where = `the folder "${root ? `${root}/` : ''}${cur.code.root}"`;
+    else if (cur.web && !AGENT_SITE.test(cur.web.url)) where = `the web page "${cur.web.title || cur.web.url}" (${cur.web.url})`;
+    else if (cur.doc) {
+      const page = direct ? pageOf(target.messageId) : undefined;
+      const kept = cur.doc.url?.startsWith(WORKSPACE) ? file(cur.doc.url.slice(WORKSPACE.length)) : `the paper "${cur.doc.title}"${cur.doc.url ? ` (${cur.doc.url})` : ''}`;
+      where = kept + (page ? `, page ${page}` : '');
+    }
+  }
+  const head = !where ? 'About this passage:' : direct ? `In ${where}:` : `From a discussion of ${where}:`;
+  return `${head}\n"""\n${target.quote}\n"""\n`;
+}
+
+/**
  * Appears on a text selection. One click does each thing: a colour dot
  * highlights the passage in that colour, Note opens a written note on it, and
  * Ask AI opens a conversation about it. Note and Ask AI use the colour last
@@ -73,6 +111,13 @@ export function SelectionPopover() {
   const [color, setColor] = useState(() => localStorage.getItem(COLOR_KEY) ?? HIGHLIGHT_COLORS[0].value);
   const agent = webAgent();
   const toWeb = isDesktop && agent in WEB_AGENTS;
+  // Said in the popover's place when a passage could not be handed to a terminal.
+  const [said, setSaid] = useState<{ text: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => setSaid(null), 5000);
+    return () => clearTimeout(timer);
+  }, [said]);
 
   useEffect(() => {
     let timer = 0;
@@ -93,7 +138,25 @@ export function SelectionPopover() {
     };
   }, []);
 
-  if (!target) return null;
+  if (!target) return said ? <div className="popover select said" style={{ left: said.x, top: said.y }} role="status">{said.text}</div> : null;
+  // The terminal a passage goes to: one on the line being looked at if there is one (the deepest),
+  // else one opened from this panel, else the one used last in the session.
+  const terminals = [...ws.idx.byId.values()].filter((n) => n.terminal !== undefined && !n.deleted);
+  const onLine = ws.trail.filter((n) => n.terminal !== undefined);
+  const newest = (list: TreeNode[]) => [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const terminal = onLine[onLine.length - 1] ?? newest(terminals.filter((n) => n.parentId === target.nodeId)) ?? newest(terminals);
+  const toTerminal = async (id: string, at: Target) => {
+    const text = await forTerminal(ws.idx.byId, at);
+    ws.select(id, { focus: true });
+    // A terminal that was out of view may take a moment to be there.
+    let result = pasteToTerminal(id, text);
+    for (let tries = 0; result === 'absent' && tries < 15; tries++) {
+      await new Promise((done) => setTimeout(done, 200));
+      result = pasteToTerminal(id, text);
+    }
+    if (result === 'refused') setSaid({ text: 'Not sent: the program in that terminal would run each line as a command. Start the agent there first.', x: at.x, y: at.y });
+    if (result === 'absent') setSaid({ text: 'Not sent: that terminal is not running. Open its panel and try again.', x: at.x, y: at.y });
+  };
   const run = (action: () => Promise<void>) => {
     document.getSelection()?.removeAllRanges();
     target.clear?.();
@@ -134,6 +197,16 @@ export function SelectionPopover() {
       <button className="btn" onMouseDown={hold} onClick={() => run(() => ws.branch(nodeId, messageId, start, end, quote, { color, note: true }))}>
         Note
       </button>
+      {terminal && (
+        <button
+          className="btn"
+          title={`Paste this passage, and where it is from, at the prompt in the terminal “${terminal.title || 'Terminal'}”, for the agent running there. Nothing is entered: add what you want done.`}
+          onMouseDown={hold}
+          onClick={() => run(() => toTerminal(terminal.id, target))}
+        >
+          To terminal
+        </button>
+      )}
       <button
         className="btn primary"
         title={toWeb ? `Open ${WEB_AGENTS[agent].name} beside this and ask it about the passage. Choose the agent in Settings.` : undefined}

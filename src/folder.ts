@@ -266,6 +266,21 @@ export async function fetchThroughHelper(url: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
+let workspaceAt: Promise<string> | undefined;
+/** Where the workspace folder is on this computer, for naming a file to a program that runs there. */
+export function workspacePath(): Promise<string> {
+  const s = getSettings();
+  const key = s.keys.custom;
+  workspaceAt ??= fetch(`${cleanUrl(s.custom?.url ?? '')}/research-tree`, { headers: key ? { Authorization: `Bearer ${key}` } : {} })
+    .then((res) => res.json())
+    .then((body) => String(body?.workspace ?? ''))
+    .catch(() => {
+      workspaceAt = undefined;
+      return '';
+    });
+  return workspaceAt;
+}
+
 export const openInVsCode = (folder: string) => call<{ ok: boolean }>('vscode', { folder });
 
 /** The project a node's session belongs to, if any. */

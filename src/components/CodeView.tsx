@@ -386,6 +386,7 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
                           start,
                           end: start + raw.trim().length,
                           quote: raw.trim(),
+                          lines: [editor.state.doc.lineAt(start).number, editor.state.doc.lineAt(Math.max(start, start + raw.trim().length - 1)).number],
                           x: Math.min(Math.max(at.left, 200), window.innerWidth - 200),
                           y: Math.min(Math.max(at.bottom + 8, 60), window.innerHeight - 60),
                           clear: () => editor.dispatch({ selection: { anchor: to } }),

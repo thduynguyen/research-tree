@@ -15,6 +15,18 @@ export function setTermTheme(value: string) {
   // Terminals already open change at once.
   window.dispatchEvent(new Event(THEME_CHANGED));
 }
+const PASTE = 'rt-term-paste';
+/**
+ * Puts text at the prompt of whatever is running in a terminal panel, as a paste: nothing is
+ * entered, so the reader can add what they want done with it. Answers 'sent', 'refused' when the
+ * program there would take each line as a command, or 'absent' when the terminal is not open.
+ */
+export function pasteToTerminal(id: string, text: string): 'sent' | 'refused' | 'absent' {
+  const detail: { id: string; text: string; result?: 'sent' | 'refused' } = { id, text };
+  window.dispatchEvent(new CustomEvent(PASTE, { detail }));
+  return detail.result ?? 'absent';
+}
+
 function colours() {
   if (termTheme() === 'black') return { background: '#000000', foreground: '#e8e8e8', cursor: '#e8e8e8', selectionBackground: '#3a5a8c' };
   return matchMedia('(prefers-color-scheme: dark)').matches
@@ -50,6 +62,17 @@ export function LiveTerminal({ node }: { node: TreeNode }) {
       setTheme(termTheme());
     };
     window.addEventListener(THEME_CHANGED, recolour);
+    const pasted = (e: Event) => {
+      const detail = (e as CustomEvent<{ id: string; text: string; result?: string }>).detail;
+      if (detail.id !== node.id || !alive || !ready) return;
+      // Only a program that takes a paste as one piece of text gets it. Anything else would
+      // read each line as a command of its own and run it.
+      if (!term.modes.bracketedPasteMode) return void (detail.result = 'refused');
+      term.paste(detail.text);
+      term.focus();
+      detail.result = 'sent';
+    };
+    window.addEventListener(PASTE, pasted);
     const fit = new FitAddon();
     term.loadAddon(fit);
     // Addresses printed in the terminal open in the browser when clicked.
@@ -57,6 +80,7 @@ export function LiveTerminal({ node }: { node: TreeNode }) {
     term.open(el);
     const stop = new AbortController();
     let alive = true;
+    let ready = false;
 
     // Keys go out one after another, in the order typed.
     let sending: Promise<unknown> = Promise.resolve();
@@ -76,6 +100,7 @@ export function LiveTerminal({ node }: { node: TreeNode }) {
         await shell.open(node.id, await projectFolderOf(node.id), term.cols, term.rows);
         if (!alive) return;
         setStatus('');
+        ready = true;
         watcher.observe(el);
         term.focus();
         await shell.output(node.id, stop.signal, (bytes) => term.write(bytes));
@@ -90,6 +115,7 @@ export function LiveTerminal({ node }: { node: TreeNode }) {
       stop.abort();
       watcher.disconnect();
       window.removeEventListener(THEME_CHANGED, recolour);
+      window.removeEventListener(PASTE, pasted);
       typed.dispose();
       term.dispose();
     };
