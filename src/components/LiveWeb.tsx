@@ -37,7 +37,7 @@ interface Browser extends HTMLElement {
  */
 const IN_PAGE = `(() => {
   if (window.__rt) return;
-  const rt = (window.__rt = { marks: [], ranges: [] });
+  const rt = (window.__rt = { marks: [], ranges: [], changed: Date.now() });
   const say = (kind, data) => console.debug('__rt__' + JSON.stringify({ kind, ...data }));
   let selecting;
   document.addEventListener('selectionchange', () => {
@@ -128,6 +128,8 @@ const IN_PAGE = `(() => {
   };
   let repaint;
   new MutationObserver(() => {
+    // When the page last changed, so that one still at work (an agent answering) is not put to sleep.
+    rt.changed = Date.now();
     clearTimeout(repaint);
     repaint = setTimeout(paint, 400);
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -187,6 +189,16 @@ export const setWebZoom = (value: number) => {
   localStorage.setItem(ZOOM_KEY, String(value));
   window.dispatchEvent(new Event(ZOOM_CHANGED));
 };
+const SLEEP_KEY = 'rt.webSleep';
+/** After how many minutes out of view a web panel's page is unloaded to free memory; 0 for never. */
+export const webSleep = () => {
+  const saved = localStorage.getItem(SLEEP_KEY);
+  const minutes = saved === null ? NaN : Number(saved);
+  return Number.isFinite(minutes) && minutes >= 0 ? minutes : 15;
+};
+export const setWebSleep = (minutes: number) => localStorage.setItem(SLEEP_KEY, String(minutes));
+/** A page that changed this recently is taken to be busy, and left awake a while longer. */
+const BUSY_FOR = 2 * 60 * 1000;
 const AGENT_KEY = 'rt.webAgent';
 /** The agent a selection is taken to: one of the web agents, or 'chat' for the app's own chat panel. */
 export const webAgent = () => {
@@ -299,6 +311,49 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
   latest.current = node;
   // The marks belong to the page they were made on. With marks, the panel stays that page's even
   // when the browser moves on, and says so.
+  // A panel out of view for a while is put to sleep: its page is unloaded, freeing the memory and
+  // the process it held, and loaded again at the same address when the panel is next in view.
+  const [asleep, setAsleep] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = holder.current;
+    if (!el || !begun) return;
+    let timer = 0;
+    let inView = true;
+    const sleep = async () => {
+      if (inView) return;
+      // Not while the page is still changing (an agent answering), or about to be given a message.
+      let quiet = Infinity;
+      try {
+        quiet = (await view.current?.executeJavaScript<number>('window.__rt ? Date.now() - window.__rt.changed : 1e12')) ?? Infinity;
+      } catch {
+        // No page to ask: nothing is lost by sleeping.
+      }
+      if (inView) return;
+      if (quiet < BUSY_FOR || opening.has(latest.current.id)) {
+        timer = window.setTimeout(() => void sleep(), BUSY_FOR);
+        return;
+      }
+      setAsleep(true);
+    };
+    const watcher = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      clearTimeout(timer);
+      if (inView) return setAsleep(false);
+      const after = webSleep();
+      if (after > 0) timer = window.setTimeout(() => void sleep(), after * 60 * 1000);
+    });
+    watcher.observe(el);
+    return () => {
+      watcher.disconnect();
+      clearTimeout(timer);
+    };
+  }, [begun]);
+  // Waking loads the page the panel was on when it went to sleep.
+  useEffect(() => {
+    if (asleep) pageReady.current = false;
+    else setFirst((was) => latest.current.web?.url || was);
+  }, [asleep]);
   const [away, setAway] = useState(false);
   // Where the passages of this page's branches are, so that the lines to their panels have somewhere to start.
   const [places, setPlaces] = useState<{ id: string; x: number; y: number; w: number; h: number }[]>([]);
@@ -486,7 +541,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
       el.removeEventListener('did-navigate-in-page', moved);
       el.removeEventListener('page-title-updated', named);
     };
-  }, [begun]);
+  }, [begun, asleep]);
 
   const go = (url: string) => {
     if (!url) return;
@@ -508,7 +563,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
   // An agent's page is a conversation, not somewhere to browse from: it gets the whole panel.
   const agentPage = begun && AGENT_SITE.test(typed || start);
   return (
-    <div className="live-web">
+    <div className="live-web" ref={holder}>
       <form
         className="web-bar"
         hidden={agentPage}
@@ -528,7 +583,12 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
           <button type="button" className="btn" onClick={() => void view.current?.loadURL(latest.current.web?.url ?? '')}>Back to that page</button>
         </div>
       )}
-      {begun ? (
+      {begun && asleep ? (
+        <div className="live-web-asleep" role="status">
+          <strong>{latest.current.web?.title ?? latest.current.title}</strong>
+          <span>Asleep to save memory. It loads again when this panel is in view.</span>
+        </div>
+      ) : begun ? (
         <div className="live-web-stage">
           {createElement('webview', { ref: view, className: 'live-web-view', src: first, partition: 'persist:web', allowpopups: 'true' })}
           {/* Stand-ins for the passages inside the page, which the app cannot reach into: the lines to branch panels start from these. */}

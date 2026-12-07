@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cleanUrl, serverExtras, keyedProviders, providers, type Provider } from '../providers';
 import { updateSettings, useSettings, type GithubConfig } from '../settings';
-import { WEB_AGENTS, isDesktop, setWebAgent, setWebZoom, webAgent, webZoom } from './LiveWeb';
+import { WEB_AGENTS, isDesktop, setWebAgent, setWebSleep, setWebZoom, webAgent, webSleep, webZoom } from './LiveWeb';
 
 function ProviderCard({ provider }: { provider: Provider }) {
   const settings = useSettings();
@@ -185,6 +185,19 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
                 <select id="web-zoom" defaultValue={String(webZoom())} onChange={(e) => setWebZoom(Number(e.target.value))}>
                   {[0.6, 0.67, 0.75, 0.8, 0.9, 1].map((z) => <option key={z} value={String(z)}>{Math.round(z * 100)}%</option>)}
                 </select>
+              </div>
+              <div className="field-row">
+                <label htmlFor="web-sleep"><strong>Put web panels to sleep when out of view for</strong></label>
+                <select id="web-sleep" defaultValue={String(webSleep())} onChange={(e) => setWebSleep(Number(e.target.value))}>
+                  <option value="5">5 minutes</option>
+                  <option value="15">15 minutes</option>
+                  <option value="60">1 hour</option>
+                  <option value="0">never</option>
+                </select>
+              </div>
+              <div className="hint">
+                A sleeping panel's page is unloaded to free memory and loads again when the panel is shown. A page that
+                is still changing, such as an agent answering, is left awake.
               </div>
               <div className="hint">Applies to every open web panel at once. Cmd and + or - changes only the panel you are in, until its page next loads.</div>
             </div>
