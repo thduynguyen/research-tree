@@ -45,7 +45,8 @@ export function OpenCode({ projectId, onClose, onOpen }: Props) {
         </div>
         <p className="hint">
           Clones a git repository into a new session's folder in the workspace and opens its files. The clone keeps its
-          own history and remote; the workspace's repository leaves it out.
+          own history and remote. The workspace's repository does not store its files: it records the address, the
+          branch and the commit, and a patch of your changes, which is enough to fetch the same code on another computer.
         </p>
         <div className="card-static">
           <label htmlFor="code-url"><strong>Repository address</strong></label>

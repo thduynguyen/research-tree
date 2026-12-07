@@ -206,8 +206,23 @@ export const WORKSPACE = 'workspace:';
 export const listWorkspace = (folder: string) =>
   call<{ files: WorkspaceFile[] }>(`list?folder=${encodeURIComponent(folder)}`).then((body) => body.files);
 
+/** How to get a cloned repository back: the workspace keeps this, and a patch of local changes, instead of the files. */
+export interface RepoRecord {
+  url: string;
+  branch: string;
+  commit: string;
+  /** How many commits were never pushed; their changes are carried in the patch. */
+  unpushed?: number;
+}
+
+/** A folder's files, or, for a clone that is not on this computer yet, the record to get it back with. */
+export const readRoot = (root: string) => call<{ files: WorkspaceFile[]; repo?: RepoRecord }>(`list?root=${encodeURIComponent(root)}`);
+
 /** The files under any folder of the workspace, named from that folder. */
-export const listRoot = (root: string) => call<{ files: WorkspaceFile[] }>(`list?root=${encodeURIComponent(root)}`).then((body) => body.files);
+export const listRoot = (root: string) => readRoot(root).then((body) => body.files);
+
+/** Clones a recorded repository again, at its recorded commit and with its recorded changes. */
+export const restoreRepo = (root: string) => call<{ ok: boolean }>('restore', { root });
 
 export const saveWorkspaceFile = (path: string, content: string) => call<{ ok: boolean }>('file', { path, content });
 

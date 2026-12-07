@@ -9,7 +9,7 @@ import { basicSetup } from 'codemirror';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FILES_CHANGED } from '../chat';
 import { putNode } from '../db';
-import { listRoot, readWorkspaceFile, saveWorkspaceFile, type WorkspaceFile } from '../folder';
+import { listRoot, readRoot, readWorkspaceFile, restoreRepo, saveWorkspaceFile, type RepoRecord, type WorkspaceFile } from '../folder';
 import { fuzzyScore, locate } from '../text';
 import type { TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
@@ -501,9 +501,30 @@ export function CodeFolder({ node }: { node: TreeNode }) {
   const root = node.code!.root;
   const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
   const [status, setStatus] = useState('');
+  // A clone made on another computer: the workspace carries how to get it, not its files.
+  const [repo, setRepo] = useState<RepoRecord | null>(null);
+  const [getting, setGetting] = useState(false);
+  const read = () =>
+    void readRoot(root).then(
+      (body) => {
+        setFiles(body.files);
+        setRepo(body.repo ?? null);
+      },
+      (e) => setStatus(`The folder could not be read: ${e instanceof Error ? e.message : String(e)}`),
+    );
+  const get = async () => {
+    setGetting(true);
+    setStatus('');
+    try {
+      await restoreRepo(root);
+      window.dispatchEvent(new Event(FILES_CHANGED));
+    } catch (e) {
+      setStatus(`The code could not be fetched: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    setGetting(false);
+  };
   useEffect(() => {
     if (!root) return;
-    const read = () => void listRoot(root).then(setFiles, (e) => setStatus(`The folder could not be read: ${e instanceof Error ? e.message : String(e)}`));
     read();
     // A command or the model may have added or removed files.
     window.addEventListener(FILES_CHANGED, read);
@@ -529,7 +550,19 @@ export function CodeFolder({ node }: { node: TreeNode }) {
   return (
     <div className="code-folder">
       {status && <p className="hint">{status}</p>}
-      {files ? <FileTree files={files} current={shown} opened={opened} onPick={open} /> : !status && <p className="hint">Reading the folder…</p>}
+      {repo && (
+        <div className="hint">
+          <p>
+            This code is not on this computer yet. It is {repo.url}
+            {repo.branch ? `, branch ${repo.branch}` : ''}, at commit {repo.commit.slice(0, 8)}
+            {repo.unpushed ? `, with ${repo.unpushed} unpushed commit${repo.unpushed > 1 ? 's' : ''} and any edits kept as a patch` : ''}.
+          </p>
+          <button className="btn primary" disabled={getting} onClick={() => void get()}>
+            {getting ? 'Fetching…' : 'Fetch the code'}
+          </button>
+        </div>
+      )}
+      {repo ? null : files ? <FileTree files={files} current={shown} opened={opened} onPick={open} /> : !status && <p className="hint">Reading the folder…</p>}
     </div>
   );
 }
