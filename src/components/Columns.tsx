@@ -494,7 +494,7 @@ export function Columns() {
     const request = ws.focus;
     if (!request || handled.current === request.n) return;
     // Asking for the root while it is tucked away slides it out.
-    if (request.id === ws.trail[0].id && !rootPinned && !narrowWindow && !ws.trail[0].web && !ws.trail[0].doc) {
+    if (request.id === ws.trail[0].id && !rootPinned && !narrowWindow && !!ws.trail[0].code) {
       handled.current = request.n;
       setRootPeek(true);
       return;
@@ -543,7 +543,9 @@ export function Columns() {
   // A web page read as a trail of pages is laid out the same way: its first page is one of the
   // columns, so that each page opened from a link takes the larger share and the one before it the
   // smaller, with earlier ones moving out of view.
-  const trailing = narrowWindow || !!root.web || !!root.doc;
+  // The one exception is a code session, whose first column is only a narrow list of files, kept
+  // beside the files it opens. Every other session, whatever it starts on, is laid out the same way.
+  const trailing = narrowWindow || !root.code;
   const depths = [...(trailing ? [0] : []), ...ws.levels.map((l) => l.depth)];
   const rootShown = rootPinned || rootPeek;
   // A PDF needs room to be read: its root column starts at 60% of the width, and keeps its own size.
