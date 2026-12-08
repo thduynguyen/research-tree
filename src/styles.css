@@ -1,5 +1,8 @@
 :root {
   --ground: #f4f5f7;
+  /* The window itself: what the sidebar and top strip are part of, and what the panels sit on. */
+  --chrome: #e6e9ef;
+  --chrome-hover: rgba(22, 24, 29, 0.07);
   --panel: #ffffff;
   --line: #dfe2e8;
   --ink: #16181d;
@@ -20,7 +23,7 @@ html, body, #root { height: 100%; }
 html, body { overflow: hidden; overscroll-behavior: none; }
 body {
   margin: 0;
-  background: var(--ground);
+  background: var(--chrome);
   color: var(--ink);
   font: 14px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
@@ -58,14 +61,22 @@ h2, h3 { margin: 0; }
 .app { display: flex; height: 100dvh; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar {
-  display: flex; align-items: center; gap: 12px;
-  min-height: 48px; padding: 6px 12px;
-  background: var(--panel); border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 4px;
+  flex: none; height: 36px; padding: 0 8px; overflow: hidden;
 }
+.topbar .icon-btn { width: 26px; height: 26px; flex: none; }
+.topbar .icon-btn:hover, .sidebar .icon-btn:hover, .sidebar .twisty:hover { background: var(--chrome-hover); }
+/* The window is moved by its top strip, as by a title bar; what can be pressed in it still can. */
+html.desktop .topbar, html.desktop .sidebar-head { -webkit-app-region: drag; }
+html.desktop .topbar :is(button, a, input, select), html.desktop .sidebar-head :is(button, a, input, select) { -webkit-app-region: no-drag; }
+/* Room for the window's own buttons, wherever they fall: over the sidebar when it is open, else over the strip. */
+html.mac:not(.fullscreen) .app.pinned .sidebar-head, html.mac:not(.fullscreen) .sidebar.floating .sidebar-head { padding-left: 80px; }
+html.mac:not(.fullscreen) .app:not(.pinned) .topbar { padding-left: 48px; }
+html.mac:not(.fullscreen) .sidebar.rail-only .rail { padding-top: 44px; }
 .menu { display: none; }
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font-size: 13px; color: var(--muted); }
+.crumbs { display: flex; align-items: center; margin-left: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
 .crumb { display: inline-flex; align-items: center; }
-.crumb .link { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb .link { max-width: 260px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Sidebar: a column when pinned, a rail that slides out when not */
 .sidebar-slot { flex: none; position: relative; width: 40px; }
@@ -73,27 +84,30 @@ h2, h3 { margin: 0; }
 .sidebar {
   position: absolute; inset: 0 auto 0 0; z-index: 20; width: var(--sidebar-w);
   display: flex; flex-direction: column;
-  background: var(--panel); border-right: 1px solid var(--line);
+  background: var(--chrome);
 }
 .sidebar.rail-only { width: 40px; }
 .sidebar.floating { box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18); }
 .rail { flex: 1; border: 0; background: none; color: var(--muted); padding: 14px 0; }
-.rail:hover { background: var(--accent-tint); color: var(--accent-ink); }
+.rail:hover { background: var(--chrome-hover); color: var(--accent-ink); }
 .rail span { writing-mode: vertical-rl; font-size: 13px; font-weight: 500; }
 .btn.new { align-self: flex-start; margin: 0 0 6px 4px; }
-.sidebar-head { display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 8px 8px 8px 6px; border-bottom: 1px solid var(--line); }
-.sidebar-scroll { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
-.sidebar-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.sidebar-head { display: flex; align-items: center; gap: 2px; flex: none; height: 36px; padding: 0 6px; }
+.sidebar-scroll { flex: 1; overflow-y: auto; padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; }
+.sidebar-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; }
+.sidebar-foot .btn { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+.sidebar-foot .status { font-size: 12px; min-height: 0; }
 .sidebar-foot .status { flex-basis: 100%; }
 /* The tree of projects, sessions and branches */
 .tree-row { display: flex; align-items: center; gap: 2px; min-height: 30px; border-radius: 6px; padding-right: 2px; }
-.tree-row:hover { background: var(--ground); }
-.tree-row.current { background: var(--accent-tint); }
+.tree-row:hover { background: var(--chrome-hover); }
+/* The open one is a card on the window, as the tab in use is in a browser. */
+.tree-row.current { background: var(--panel); box-shadow: 0 0 0 1px rgba(22, 24, 29, 0.06), 0 1px 2px rgba(22, 24, 29, 0.08); }
 .tree-row.on-line > .tree-label { color: var(--ink); }
 .tree-label { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; padding: 0 4px; border: 0; background: none; text-align: left; color: var(--muted); font-size: 13px; }
 .tree-label .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-row.project > .tree-label { color: var(--ink); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
-.tree-row.session > .tree-label { color: var(--ink); font-size: 14px; }
+.tree-row.session > .tree-label { color: var(--ink); font-size: 13px; }
 .tree-row.session.current > .tree-label { font-weight: 600; color: var(--accent-ink); }
 .tree-row.current > .tree-label { color: var(--accent-ink); font-weight: 500; }
 .twisty { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px; border: 0; border-radius: 4px; background: none; color: var(--muted); }
@@ -115,11 +129,13 @@ h2, h3 { margin: 0; }
 .move-item { border: 0; border-radius: 6px; background: none; padding: 7px 10px; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move-item:hover { background: var(--ground); }
 .move-item.new { color: var(--accent-ink); font-weight: 500; }
-.project-select { flex: 1; min-width: 0; min-height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px; background: none; font-weight: 600; font-size: 15px; text-overflow: ellipsis; }
-.project-select:hover { border-color: var(--line); background: var(--ground); }
-.sidebar-head .icon-btn { width: 28px; height: 28px; flex: none; }
-.tree-row.new-session { width: 100%; border: 0; background: none; margin-top: 4px; color: var(--muted); }
-.tree-row.new-session:hover { background: var(--ground); color: var(--ink); }
+.project-select { flex: 1; min-width: 0; min-height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; font-weight: 600; font-size: 13px; text-overflow: ellipsis; }
+.project-select:hover { background: var(--chrome-hover); }
+.sidebar-head .icon-btn { width: 26px; height: 26px; flex: none; }
+.tree-row.new-session { width: 100%; border: 0; background: none; min-height: 26px; color: var(--muted); }
+.tree-row.new-session:first-of-type { margin-top: 6px; }
+.tree-row.new-session:hover { background: var(--chrome-hover); color: var(--ink); }
+.tree-row.new-session .tree-label { min-height: 26px; }
 .tree-row.new-session .twisty-gap { text-align: center; font-size: 15px; }
 .tree-row.new-session .tree-label { color: inherit; }
 .new-project { flex: 1; display: flex; gap: 6px; }
@@ -128,10 +144,10 @@ h2, h3 { margin: 0; }
 .count { font-size: 12px; flex: none; }
 
 /* The stage: pinned columns on the left, then a strip of columns that scrolls sideways through the depth of the tree */
-.stage { position: relative; flex: 1; min-height: 0; display: flex; }
+.stage { position: relative; flex: 1; min-height: 0; display: flex; padding: 0 3px; }
 .root-slot { flex: none; position: relative; display: flex; width: 36px; }
 .root-slot.pinned { width: auto; max-width: 85%; }
-.root-col { display: flex; padding: 12px 0 12px 6px; border-right: 1px solid var(--line); background: #eceef2; }
+.root-col { display: flex; padding: 0 0 6px; background: var(--chrome); }
 .root-slot:not(.pinned) .root-col { position: absolute; inset: 0 auto 0 0; z-index: 6; }
 .root-col.rail-only { width: 36px; padding: 0; }
 .root-col.floating { box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18); }
@@ -152,22 +168,29 @@ h2, h3 { margin: 0; }
 .track { grid-area: 1 / 1; display: flex; height: 100%; pointer-events: none; }
 .track span { flex: none; }
 .track .stop { scroll-snap-align: start; scroll-snap-stop: always; }
-.cell { position: absolute; top: 0; bottom: 0; left: 0; display: flex; padding: 12px 0; will-change: transform, width; }
+.cell { position: absolute; top: 0; bottom: 0; left: 0; display: flex; padding: 0 0 6px; will-change: transform, width; }
 .cell > .level { width: 100%; }
-.handle.x.share { position: absolute; top: 12px; bottom: 12px; margin-left: -4px; z-index: 3; }
+.handle.x.share { position: absolute; top: 0; bottom: 6px; margin-left: -3px; width: 6px; z-index: 3; }
 
 .pane {
   min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(22, 24, 29, 0.04), 0 4px 16px rgba(22, 24, 29, 0.05);
+  background: var(--panel); border: 1px solid rgba(22, 24, 29, 0.1); border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(22, 24, 29, 0.05);
   overflow: hidden;
   /* No fill mode: an animation left applied would keep the panel as the frame its floating menus are placed in. */
   animation: pane-in 0.22s ease-out;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 @keyframes pane-in { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
-.pane.selected { border-color: #c9d4fa; box-shadow: 0 1px 2px rgba(47, 74, 198, 0.08), 0 6px 22px rgba(47, 74, 198, 0.1); }
-.pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); }
+.pane.selected { border-color: #b9c6f5; box-shadow: 0 1px 2px rgba(47, 74, 198, 0.1); }
+.pane-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; min-height: 32px; padding: 2px 4px 2px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.pane-head .icon-btn { width: 26px; height: 26px; }
+/* A web panel's address bar takes the place of its title, which the page itself shows. */
+.head-slot { flex: 1; min-width: 0; display: flex; }
+.head-slot:empty, .head-slot:has(> form[hidden]) { display: none; }
+.pane-head:has(.head-slot > form:not([hidden])) { padding-left: 4px; }
+.pane-head:has(.head-slot > form:not([hidden])) .pane-name { flex: none; }
+.pane-head:has(.head-slot > form:not([hidden])) .pane-name .text { display: none; }
 .pane-label { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .pane-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .pane-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; font-weight: 600; }
@@ -193,7 +216,7 @@ h2, h3 { margin: 0; }
 .origin-actions { display: flex; gap: 6px; }
 
 /* A level: pinned branches on top, then a column of full-height panels that snaps as it scrolls */
-.level { flex: none; width: 420px; position: relative; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 10px; scroll-snap-align: start; animation: level-in 0.26s ease-out both; }
+.level { flex: none; width: 420px; position: relative; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 3px; scroll-snap-align: start; animation: level-in 0.26s ease-out both; }
 .level > .pane { flex: 1; }
 .spacer { flex: 1; }
 @keyframes level-in { from { opacity: 0; transform: translateX(16px); } }
@@ -201,10 +224,11 @@ h2, h3 { margin: 0; }
 .btn.counter { min-height: 26px; padding: 0 9px; margin-right: 4px; font-size: 12px; border-radius: 13px; color: var(--muted); }
 .browse { position: relative; flex: 1; min-height: 0; }
 /* overflow-x must stay visible-as-clip: a second scrollable axis here would swallow sideways scrolling meant for the strip. */
-.snap { position: relative; height: 100%; overflow-y: auto; overflow-x: clip; scroll-snap-type: y mandatory; scrollbar-width: none; border-radius: 12px; }
+.snap { position: relative; height: 100%; overflow-y: auto; overflow-x: clip; scroll-snap-type: y mandatory; scrollbar-width: none; border-radius: 8px; }
 .snap::-webkit-scrollbar { display: none; }
-.slot { height: 100%; padding: 2px 0; scroll-snap-align: start; scroll-snap-stop: always; display: flex; }
+.slot { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; }
 .slot .pane { flex: 1; }
+.slot + .slot { margin-top: 6px; }
 .nudge {
   position: absolute; left: 50%; z-index: 2; transform: translateX(-50%);
   display: flex; align-items: center; justify-content: center; width: 44px; height: 20px;
@@ -214,8 +238,8 @@ h2, h3 { margin: 0; }
 /* Without this the button's default side padding squeezes the icon in the narrow sideways tabs. */
 .nudge { padding: 0; }
 .nudge svg { flex: none; }
-.nudge.up { top: -9px; }
-.nudge.down { bottom: -8px; }
+.nudge.up { top: 1px; }
+.nudge.down { bottom: -4px; }
 .nudge.left, .nudge.right { top: 50%; left: auto; width: 20px; height: 44px; transform: translateY(-50%); }
 .nudge.left { left: 2px; }
 .nudge.right { right: 2px; }
@@ -224,7 +248,7 @@ h2, h3 { margin: 0; }
 .nudge.up svg { animation: bob 1.8s ease-in-out infinite reverse; }
 @keyframes bob { 50% { transform: translateY(2px); } }
 .jump {
-  position: absolute; top: 48px; right: 10px; left: 10px; z-index: 15; max-height: 60vh; overflow-y: auto;
+  position: absolute; top: 34px; right: 6px; left: 6px; z-index: 15; max-height: 60vh; overflow-y: auto;
   display: flex; flex-direction: column; gap: 2px; padding: 6px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
   animation: pane-in 0.14s ease-out both;
@@ -321,6 +345,12 @@ h2, h3 { margin: 0; }
 .web-bar { display: flex; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .web-bar { align-items: center; }
 .web-bar .btn { min-height: 26px; min-width: 28px; padding: 0 6px; }
+/* In a panel's header: one row with the panel's own buttons, the address as a rounded field. */
+.head-slot .web-bar { flex: 1; min-width: 0; gap: 2px; padding: 0; border: 0; }
+.head-slot .web-bar .btn { min-width: 26px; border-color: transparent; background: none; color: var(--muted); font-size: 15px; line-height: 1; }
+.head-slot .web-bar .btn:hover:not(:disabled) { background: var(--ground); color: var(--ink); }
+.head-slot .web-bar input { min-height: 26px; margin: 0 4px; padding: 0 12px; border-color: transparent; border-radius: 13px; background: var(--ground); font-size: 12.5px; }
+.head-slot .web-bar input:focus { background: var(--panel); border-color: var(--accent); outline: 0; }
 .web-bar a { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .web-bar input { flex: 1; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px; }
 .web > .hint { padding: 0 12px; }
@@ -447,7 +477,6 @@ body.resizing-y { cursor: row-resize; user-select: none; }
   .sidebar { position: fixed; width: min(300px, 86vw); box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2); }
   .sidebar.rail-only { display: none; }
   .handle { display: none; }
-  .level { padding: 0 6px; }
   .links { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -522,7 +551,7 @@ textarea.note-edit { width: 100%; resize: vertical; padding: 8px 10px; border: 1
 .slot.compact .pane { flex: 1 1 auto; align-self: flex-start; width: 100%; }
 .pane.note .pane-body, .pane.note .pane-scroll { flex: none; }
 .pane.note .pane-scroll { padding: 10px 14px; overflow: visible; }
-.pane.note .pane-head { min-height: 36px; border-bottom: 0; padding-top: 2px; padding-bottom: 0; }
+.pane.note .pane-head { min-height: 30px; border-bottom: 0; padding-top: 2px; padding-bottom: 0; }
 .pane.note.aside { height: auto; }
 
 /* What a marked passage carries: a note or a conversation. A plain highlight has no underline and no badge. */

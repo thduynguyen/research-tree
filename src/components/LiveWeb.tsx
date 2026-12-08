@@ -1,4 +1,5 @@
 import { createElement, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { db, putNode, putSession } from '../db';
 import { AGENT_SITE } from '../layout';
 import { WEB_KEY, type TreeNode } from '../types';
@@ -10,6 +11,8 @@ import { addressOf } from './WebView';
 export const isDesktop = typeof window !== 'undefined' && 'researchTreeDesktop' in window;
 // The desktop app looks like the system it runs on; the styles pick that up from this mark.
 if (isDesktop) document.documentElement.classList.add('desktop');
+// On a Mac the window's own buttons sit in the app's top strip, which leaves room for them.
+if (isDesktop && (window as unknown as { researchTreeDesktop: { mac?: boolean } }).researchTreeDesktop.mac) document.documentElement.classList.add('mac');
 
 /** The part of an embedded browser this panel uses. */
 interface Browser extends HTMLElement {
@@ -22,6 +25,7 @@ interface Browser extends HTMLElement {
   goForward(): void;
   reload(): void;
   executeJavaScript<T = unknown>(code: string): Promise<T>;
+  getWebContentsId(): number;
   /** Types text at the cursor, as the keyboard would. */
   insertText(text: string): Promise<void>;
   insertCSS(css: string): Promise<string>;
@@ -273,7 +277,12 @@ const AGENT_LOOK = `
   :root, [data-theme] { --bg-000: 0 0% 100% !important; --bg-100: 0 0% 100% !important; --bg-200: 0 0% 100% !important; }
 `;
 
+/** Raindrop, where the reader keeps what there is to read: its list, and its form for saving a page. */
+export const RAINDROP = 'https://app.raindrop.io/';
+const saveToRaindrop = (url: string, title: string) => window.open(`${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`, '_blank');
+
 const STARTS = [
+  ['Raindrop', RAINDROP],
   ['Claude', 'https://claude.ai/'],
   ['ChatGPT', 'https://chatgpt.com/'],
   ['Gemini', 'https://gemini.google.com/'],
@@ -295,9 +304,13 @@ interface Props {
   marks: Mark[];
   onOpen: (childId: string, at: DOMRect) => void;
   onHighlight: (id: string, at: DOMRect) => void;
+  /** A link in the page asked for a new tab: it is opened beside the page instead. */
+  onLink: (url: string) => void;
+  /** Where in the panel's header the address bar goes, so that it does not take a row of its own. */
+  barSlot: HTMLElement | null;
 }
 
-export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
+export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: Props) {
   const view = useRef<Browser | null>(null);
   // The address the browser starts at. Later moves happen inside it and are only recorded.
   const [start] = useState(node.web?.url ?? '');
@@ -361,8 +374,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
   const gone = useRef(false);
   const pageReady = useRef(false);
   const kept = marks.filter((m) => !m.hidden);
-  const talk = useRef({ kept, onOpen, onHighlight });
-  talk.current = { kept, onOpen, onHighlight };
+  const talk = useRef({ kept, onOpen, onHighlight, onLink });
+  talk.current = { kept, onOpen, onHighlight, onLink };
   const drawn = kept.map((m) => `${m.id}:${m.start}:${m.color ?? m.tint ?? ''}`).join('|');
   const draw = () => {
     const list = talk.current.kept.map((m) => ({ id: m.id, start: m.start, quote: m.quote ?? '', color: m.color ?? m.tint ?? '#ffe58a', branch: !m.color })).filter((m) => m.quote);
@@ -521,6 +534,16 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
         // Not ready.
       }
     };
+    // The app says when a page asked for a new tab, and which page: this panel answers for its own.
+    const linked = (e: Event) => {
+      const { from, url } = (e as CustomEvent<{ from: number; url: string }>).detail;
+      try {
+        if (el.getWebContentsId() === from) talk.current.onLink(url);
+      } catch {
+        // Not ready: the link was not from this page.
+      }
+    };
+    window.addEventListener('rt-open-link', linked);
     el.addEventListener('did-navigate', resize);
     window.addEventListener(ZOOM_CHANGED, resize);
     el.addEventListener('focus', used);
@@ -531,6 +554,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
     el.addEventListener('did-navigate-in-page', moved);
     el.addEventListener('page-title-updated', named);
     return () => {
+      window.removeEventListener('rt-open-link', linked);
       el.removeEventListener('did-stop-loading', settled);
       el.removeEventListener('did-navigate', resize);
       window.removeEventListener(ZOOM_CHANGED, resize);
@@ -562,21 +586,34 @@ export function LiveWeb({ node, marks, onOpen, onHighlight }: Props) {
 
   // An agent's page is a conversation, not somewhere to browse from: it gets the whole panel.
   const agentPage = begun && AGENT_SITE.test(typed || start);
+  const BAR = (
+    <form
+      className="web-bar"
+      hidden={agentPage}
+      onSubmit={(e) => {
+        e.preventDefault();
+        go(destination(typed));
+      }}
+    >
+      <button type="button" className="btn" disabled={!can('canGoBack')} title="Back" aria-label="Back" onClick={() => view.current?.goBack()}>‹</button>
+      <button type="button" className="btn" disabled={!can('canGoForward')} title="Forward" aria-label="Forward" onClick={() => view.current?.goForward()}>›</button>
+      <button type="button" className="btn" disabled={!begun} title="Reload" aria-label="Reload" onClick={() => view.current?.reload()}>⟳</button>
+      <input aria-label="Address or search" value={typed} placeholder="Search, or type an address" spellCheck={false} autoCapitalize="off" autoFocus={!begun} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} />
+      <button
+        type="button"
+        className="btn"
+        disabled={!begun || !/^https?:/.test(typed)}
+        title="Save this page to Raindrop"
+        aria-label="Save this page to Raindrop"
+        onClick={() => saveToRaindrop(view.current?.getURL() || typed, view.current?.getTitle() || latest.current.title)}
+      >
+        ☆
+      </button>
+    </form>
+  );
   return (
     <div className="live-web" ref={holder}>
-      <form
-        className="web-bar"
-        hidden={agentPage}
-        onSubmit={(e) => {
-          e.preventDefault();
-          go(destination(typed));
-        }}
-      >
-        <button type="button" className="btn" disabled={!can('canGoBack')} title="Back" aria-label="Back" onClick={() => view.current?.goBack()}>‹</button>
-        <button type="button" className="btn" disabled={!can('canGoForward')} title="Forward" aria-label="Forward" onClick={() => view.current?.goForward()}>›</button>
-        <button type="button" className="btn" disabled={!begun} title="Reload" aria-label="Reload" onClick={() => view.current?.reload()}>⟳</button>
-        <input aria-label="Address or search" value={typed} placeholder="Search, or type an address" spellCheck={false} autoCapitalize="off" autoFocus={!begun} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} />
-      </form>
+      {barSlot && createPortal(BAR, barSlot)}
       {away && (
         <div className="live-web-away" role="status">
           This panel's highlights are on another page.

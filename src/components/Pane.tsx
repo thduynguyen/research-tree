@@ -296,6 +296,12 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
     void ws.attach(nodeId, fields);
   };
   const agent = webAgent();
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
+  // A link that asked for a new tab: the page, or the paper, opens beside this panel as its branch.
+  const openLink = (url: string) => {
+    const pdf = pdfUrlOf(url) ?? (/\.pdf($|[?#])/i.test(url) ? url : null);
+    void ws.attach(nodeId, pdf ? { title: pdf, doc: { fingerprint: '', title: pdf, url: pdf, pages: 0 } } : { title: 'Web page', web: { url } });
+  };
 
   const confirmingHere = doomed === node.id && !marked;
 
@@ -329,6 +335,8 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
             <span className="text">{ws.session.title}</span>
           </div>
         )}
+        {/* A web panel's address bar sits here, in place of the title, which the page shows itself. */}
+        {liveWeb && <div className="head-slot" ref={setBarSlot} />}
         <div className="pane-actions">
           <IconButton
             icon="plus"
@@ -444,7 +452,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
         )}
       {node.doc && <div className="find-slot" ref={setFindSlot} />}
       <div className={`pane-body${liveShell || node.code || liveWeb ? ' with-shell' : ''}`}>
-      {liveWeb && <LiveWeb key={node.id} node={node} marks={marksIn(WEB_KEY)} onOpen={openMark} onHighlight={openHighlight} />}
+      {liveWeb && <LiveWeb key={node.id} node={node} marks={marksIn(WEB_KEY)} onOpen={openMark} onHighlight={openHighlight} barSlot={barSlot} onLink={openLink} />}
       {liveShell && <LiveTerminal node={node} />}
       {node.code && (node.parentId ? <CodeView node={node} marksIn={marksIn} onOpen={openMark} onHighlight={openHighlight} onHover={hoverHighlight} /> : <CodeFolder node={node} />)}
       <div className="pane-scroll" ref={scroller}>

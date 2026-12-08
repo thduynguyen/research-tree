@@ -9,7 +9,7 @@ import { buildIndex, pathFrom, shorten } from '../tree';
 import type { TreeNode } from '../types';
 import { MAX_PINNED, WorkspaceCtx, freshNotes, choosePath, resolveView, type View, type Workspace } from '../workspace';
 import { Columns } from './Columns';
-import { isDesktop, startWith } from './LiveWeb';
+import { RAINDROP, isDesktop, startWith } from './LiveWeb';
 import { OpenCode } from './OpenCode';
 import { OpenPdf } from './OpenPdf';
 import { Handle } from './Handle';
@@ -495,6 +495,16 @@ export function App() {
             onNew={(projectId) => void createSession(projectId).then((s) => workspace.openSession(s.id))}
             onOpenPdf={(projectId) => setOpeningPdf({ projectId })}
             onBrowser={folder ? (projectId) => void createSession(projectId, undefined, { title: 'Web page', web: { url: '' } }).then((s) => workspace.openSession(s.id)) : undefined}
+            // Raindrop's list is one session, opened again each time; a bookmark pressed in it opens beside it.
+            onRaindrop={
+              isDesktop
+                ? (projectId) => {
+                    const there = visible.find((x) => idx.byId.get(x.rootNodeId)?.web?.url.startsWith(RAINDROP));
+                    if (there) return workspace.openSession(there.id);
+                    void createSession(projectId, undefined, { title: 'Raindrop', web: { url: RAINDROP } }).then((made) => workspace.openSession(made.id));
+                  }
+                : undefined
+            }
             onVsCode={folder ? (projectId) => void openInVsCode((projects ?? []).find((p) => p.id === projectId && !p.deleted)?.name ?? 'Inbox').catch((e) => setFolderStatus(String(e instanceof Error ? e.message : e))) : undefined}
             onCode={folder ? (projectId) => setOpeningCode({ projectId }) : undefined}
             onTerminal={folder ? (projectId) => void createSession(projectId, undefined, { title: 'Terminal', terminal: '' }).then((s) => workspace.openSession(s.id)) : undefined}

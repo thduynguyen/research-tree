@@ -48,6 +48,9 @@ app.whenReady().then(async () => {
     width: 1600,
     height: 1000,
     title: 'Research Tree',
+    // No title bar of its own: the window's buttons sit in the app's top strip, as in a browser.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 12, y: 10 } } : {}),
+    backgroundColor: '#e6e9ef',
     // Kept running at full speed when covered by another window: replies and terminals carry on.
     webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true, contextIsolation: true, backgroundThrottling: false },
   });
@@ -56,6 +59,11 @@ app.whenReady().then(async () => {
   win.webContents.on('did-finish-load', () => {
     if (win.webContents.getZoomFactor() === 1) win.webContents.setZoomFactor(0.9);
   });
+  // In full screen the window's buttons are gone, and the room kept for them is given back.
+  const fullScreen = (on) => win.webContents.executeJavaScript(`document.documentElement.classList.toggle('fullscreen', ${on})`).catch(() => undefined);
+  win.on('enter-full-screen', () => fullScreen(true));
+  win.on('leave-full-screen', () => fullScreen(false));
+  win.webContents.on('did-finish-load', () => fullScreen(win.isFullScreen()));
   if (await startHelper()) win.loadURL(APP_URL);
   else win.loadFile('missing.html');
 
@@ -93,12 +101,20 @@ app.whenReady().then(async () => {
   // A link that asks for a new window opens in the user's own browser. Inside a browser panel a
   // new window (a sign-in pop-up, say) opens within the app, with the same sign-ins.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    // Saving a page to Raindrop is done in its own small form, signed in as the web panels are.
+    if (url.startsWith('https://app.raindrop.io/add?')) return { action: 'allow', overrideBrowserWindowOptions: { width: 460, height: 640, title: 'Save to Raindrop', webPreferences: { partition: 'persist:web' } } };
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'webview') return;
-    contents.setWindowOpenHandler(({ url }) => {
+    contents.setWindowOpenHandler(({ url, disposition }) => {
+      // A link that asks for a new tab opens beside its page, as a column: the app is told, and the
+      // panel showing that page opens it. A window a page opens for itself (a sign-in) stays a window.
+      if (/^https?:/.test(url) && (disposition === 'foreground-tab' || disposition === 'background-tab')) {
+        win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('rt-open-link', { detail: ${JSON.stringify({ from: contents.id, url })} }))`).catch(() => undefined);
+        return { action: 'deny' };
+      }
       if (/^https?:/.test(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 560, height: 720, webPreferences: { partition: 'persist:web' } } };
       return { action: 'deny' };
     });

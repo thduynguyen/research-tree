@@ -99,6 +99,7 @@ interface Props {
   onVsCode?: (projectId?: string) => void;
   /** Opens a terminal in the project's folder; absent when no local server offers one. */
   onTerminal?: (projectId?: string) => void;
+  onRaindrop?: (projectId?: string) => void;
   /** Creates the project and returns its id. */
   onNewProject: (name: string) => string;
   onMoveSession: (sessionId: string, projectId?: string) => void;
@@ -379,6 +380,12 @@ export function Sidebar(p: Props) {
               <button className="tree-row new-session" onClick={() => p.onBrowser!(project?.id)}>
                 <span className="twisty-gap" aria-hidden="true">+</span>
                 <span className="tree-label">Web page</span>
+              </button>
+            )}
+            {p.onRaindrop && (
+              <button className="tree-row new-session" title="Your Raindrop collection: a bookmark pressed there opens beside it" onClick={() => p.onRaindrop!(project?.id)}>
+                <span className="twisty-gap" aria-hidden="true">☆</span>
+                <span className="tree-label">Raindrop</span>
               </button>
             )}
             {p.onTerminal && (
