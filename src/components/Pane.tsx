@@ -13,6 +13,7 @@ import { IconButton } from './Icon';
 import { MessageBody } from './MessageBody';
 import { HIGHLIGHT_COLORS, MAX_ZOOM, MIN_ZOOM, PdfView } from './PdfView';
 import { NOTE_KEY, WEB_KEY, highlightKey, pageOf } from '../types';
+import { putNode, putSession } from '../db';
 import { pdfUrlOf } from '../pdf';
 
 /**
@@ -298,9 +299,22 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   const agent = webAgent();
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   // A link that asked for a new tab: the page, or the paper, opens beside this panel as its branch.
-  const openLink = (url: string) => {
-    const pdf = pdfUrlOf(url) ?? (/\.pdf($|[?#])/i.test(url) ? url : null);
+  const openLink = (url: string, isPdf = false) => {
+    const pdf = pdfUrlOf(url) ?? (isPdf || /\.pdf($|[?#])/i.test(url) ? url : null);
+    // A paper already open beside this panel is shown again, not opened twice.
+    const there = pdf ? kids.find((k) => k.doc?.url === pdf) : undefined;
+    if (there) return ws.select(there.id, { focus: true });
     void ws.attach(nodeId, pdf ? { title: pdf, doc: { fingerprint: '', title: pdf, url: pdf, pages: 0 } } : { title: 'Web page', web: { url } });
+  };
+  // A web panel whose page is a PDF: the paper opens beside it in the reader, or, when the panel
+  // has shown nothing else, the panel becomes the reader.
+  const openPdf = (url: string, here: boolean) => {
+    if (!here) return openLink(url, true);
+    const { web: _web, ...rest } = node;
+    // Named after its page until now, the panel is named after the paper once that has loaded; so is its session.
+    const named = !node.title || node.title === 'Web page' || node.title === node.web?.title || node.title === node.web?.url;
+    void putNode({ ...rest, title: named ? url : node.title, doc: { fingerprint: '', title: url, url, pages: 0 } });
+    if (named && isSessionRoot && (ws.session.title === node.title || ws.session.title === 'Web page')) void putSession({ ...ws.session, title: url });
   };
 
   const confirmingHere = doomed === node.id && !marked;
@@ -455,7 +469,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
         )}
       {node.doc && <div className="find-slot" ref={setFindSlot} />}
       <div className={`pane-body${liveShell || node.code || liveWeb ? ' with-shell' : ''}`}>
-      {liveWeb && <LiveWeb key={node.id} node={node} marks={marksIn(WEB_KEY)} onOpen={openMark} onHighlight={openHighlight} barSlot={barSlot} onLink={openLink} />}
+      {liveWeb && <LiveWeb key={node.id} node={node} marks={marksIn(WEB_KEY)} onOpen={openMark} onHighlight={openHighlight} barSlot={barSlot} onLink={openLink} onPdf={openPdf} />}
       {liveShell && <LiveTerminal node={node} />}
       {node.code && (node.parentId ? <CodeView node={node} marksIn={marksIn} onOpen={openMark} onHighlight={openHighlight} onHover={hoverHighlight} /> : <CodeFolder node={node} />)}
       <div className="pane-scroll" ref={scroller}>

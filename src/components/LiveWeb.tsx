@@ -303,11 +303,16 @@ interface Props {
   onHighlight: (id: string, at: DOMRect) => void;
   /** A link in the page asked for a new tab: it is opened beside the page instead. */
   onLink: (url: string) => void;
+  /**
+   * The page turned out to be a PDF: it belongs in the app's own reader, where it can be marked.
+   * `here` says that this panel has no page to go back to, so the paper takes the panel itself.
+   */
+  onPdf: (url: string, here: boolean) => void;
   /** Where in the panel's header the address bar goes, so that it does not take a row of its own. */
   barSlot: HTMLElement | null;
 }
 
-export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: Props) {
+export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSlot }: Props) {
   const view = useRef<Browser | null>(null);
   // The address the browser starts at. Later moves happen inside it and are only recorded.
   const [start] = useState(node.web?.url ?? '');
@@ -371,8 +376,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: P
   const gone = useRef(false);
   const pageReady = useRef(false);
   const kept = marks.filter((m) => !m.hidden);
-  const talk = useRef({ kept, onOpen, onHighlight, onLink });
-  talk.current = { kept, onOpen, onHighlight, onLink };
+  const talk = useRef({ kept, onOpen, onHighlight, onLink, onPdf });
+  talk.current = { kept, onOpen, onHighlight, onLink, onPdf };
   const drawn = kept.map((m) => `${m.id}:${m.start}:${m.color ?? m.tint ?? ''}`).join('|');
   const draw = () => {
     const list = talk.current.kept.map((m) => ({ id: m.id, start: m.start, quote: m.quote ?? '', color: m.color ?? m.tint ?? '#ffe58a', branch: !m.color })).filter((m) => m.quote);
@@ -392,6 +397,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: P
     const same = (a: string, b: string) => a.split('#')[0] === b.split('#')[0];
     const moved = () => {
       const url = el.getURL();
+      // Once the panel has moved on, the same paper may be asked for again.
+      if (url !== handed) handed = '';
       setTyped(url);
       redraw((n) => n + 1);
       const home = latest.current.web?.url ?? '';
@@ -401,9 +408,33 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: P
       setAway(left);
       if (!left) void record(url, undefined);
     };
+    // A PDF shown by the browser's own viewer cannot be marked. It is handed to the app's reader:
+    // beside the page the link was on, which the panel goes back to, or in this panel's place when
+    // the PDF is all the panel has shown.
+    let handed = '';
+    let over = false;
+    const paper = async () => {
+      const url = el.getURL();
+      if (url === handed || !/^https?:/.test(url)) return;
+      let pdf = false;
+      try {
+        pdf = (await el.executeJavaScript<string>('document.contentType')) === 'application/pdf';
+      } catch {
+        // No page to ask.
+      }
+      if (!pdf || el.getURL() !== url) return;
+      handed = url;
+      const back = el.canGoBack();
+      if (back) el.goBack();
+      // When the panel itself becomes the reader, nothing more is recorded of the browser, and
+      // what was being recorded is let finish first.
+      else over = true;
+      window.setTimeout(() => talk.current.onPdf(url, !back), back ? 0 : 200);
+    };
     // Each page is given the script that reports selections and draws marks, then its marks.
     const ready = () => {
       pageReady.current = true;
+      void paper();
       void el
         .executeJavaScript(IN_PAGE)
         .then(draw)
@@ -502,7 +533,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: P
     // The node follows the browser: its address, and its title while it is still named after its page.
     const record = async (url: string, title?: string) => {
       const now = await db.nodes.get(latest.current.id);
-      if (!now?.web || !/^https?:/.test(url)) return;
+      if (over || !now?.web || !/^https?:/.test(url)) return;
       const wasNamed = !now.title || now.title === 'Web page' || now.title === now.web.title || now.title === now.web.url;
       const nextTitle = title ?? (now.web.url === url ? now.web.title : undefined);
       if (now.web.url === url && now.web.title === nextTitle) return;
@@ -515,6 +546,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: P
     };
     // Whether there is a page to go back or forward to is known once the page has settled.
     const settled = () => {
+      void paper();
       redraw((n) => n + 1);
       void keepText();
     };
