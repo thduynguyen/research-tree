@@ -183,8 +183,8 @@ export function SelectionPopover() {
     const here = source && source.id !== to.id ? source.doc?.title ?? source.web?.title ?? source.title ?? '' : '';
     const page = source?.doc ? pageOf(from.messageId) : undefined;
     const text = `About this passage${here ? ` from "${here}"` : ''}${page ? `, page ${page}` : ''}: "${from.quote.replace(/\s+/g, ' ')}" `;
-    // The passage keeps a mark of its own where it was read, since no new panel will point back to it.
-    if (source?.id !== to.id) void ws.highlight(from.nodeId, from.messageId, from.start, from.end, from.quote, color);
+    // The passage is marked where it was read as one that led to this conversation, as a branch's is.
+    if (source?.id !== to.id) void ws.highlight(from.nodeId, from.messageId, from.start, from.end, from.quote, color, to.id);
     ws.select(to.id, { focus: true });
     const web = !!to.web;
     // A panel that was out of view, or asleep, may take a moment to be there.

@@ -74,7 +74,8 @@ export interface Workspace {
    * read with `doc`, or a written annotation with `note`.
    */
   branch(nodeId: string, messageId: string, start: number, end: number, quote: string, extra?: { doc?: DocRef; web?: { url: string }; color?: string; note?: boolean; opening?: string; files?: { name: string; type: string; data: ArrayBuffer }[] }): Promise<void>;
-  highlight(nodeId: string, messageId: string, start: number, end: number, quote: string, color: string): Promise<void>;
+  /** `to` names the conversation the passage was sent to, if it was: see Highlight. */
+  highlight(nodeId: string, messageId: string, start: number, end: number, quote: string, color: string, to?: string): Promise<void>;
   updateHighlight(id: string, patch: Partial<Pick<Highlight, 'color' | 'deleted'>>): Promise<void>;
   setNote(nodeId: string, text: string): Promise<void>;
   setColor(nodeId: string, color: string): Promise<void>;

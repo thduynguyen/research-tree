@@ -59,6 +59,12 @@ export interface Highlight {
   end: number;
   quote: string;
   color: string;
+  /**
+   * The conversation the passage was sent to, when it was added to one already open instead of
+   * opening a branch of its own. The passage is then shown as a branch's is, and leads to that panel.
+   * Several passages can lead to the same conversation.
+   */
+  to?: string;
   deleted?: boolean;
   createdAt: number;
   updatedAt: number;

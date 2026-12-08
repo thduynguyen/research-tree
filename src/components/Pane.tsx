@@ -67,7 +67,12 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   };
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const highlights = ws.idx.highlightsOf.get(nodeId) ?? [];
-  const markedHighlight = marked && highlights.find((h) => h.id === marked.id);
+  const markedHighlight = marked && highlights.find((h) => h.id === marked.id || marked.id.endsWith(`~${h.id}`));
+  // The conversation a passage was sent to, while that conversation is still there.
+  const sentTo = (h: { to?: string }) => {
+    const there = h.to ? ws.idx.byId.get(h.to) : undefined;
+    return there && !there.deleted && !there.hidden ? there : undefined;
+  };
   // The same menu serves the passage of a note or conversation, where the X deletes the whole branch.
   const markedBranch = marked && kids.find((k) => k.id === marked.id);
   // Which branch is waiting for a yes or no before it is deleted: one under the pointer, or this panel's own.
@@ -164,8 +169,23 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   /** The marks to draw in one stretch of text: plain highlights, then the passages of branches. */
   const marksIn = (key: string) => [
     ...highlights
-      .filter((h) => highlightKey(h) === key)
+      .filter((h) => highlightKey(h) === key && !sentTo(h))
       .map((h) => ({ id: h.id, start: h.start, end: h.end, quote: h.quote, active: false, color: h.color })),
+    // A passage sent to a conversation already open is shown as a branch's passage is, and leads
+    // there. Its mark is named after the conversation and the passage both, since one conversation
+    // can have many such passages: "conversation~passage".
+    ...highlights
+      .filter((h) => highlightKey(h) === key && sentTo(h))
+      .map((h) => ({
+        id: `${h.to}~${h.id}`,
+        start: h.start,
+        end: h.end,
+        quote: h.quote,
+        active: ws.trail.some((n) => n.id === h.to),
+        tint: h.color,
+        kind: 'ask' as const,
+        hint: `Sent to “${sentTo(h)!.title || 'the conversation'}”: open it`,
+      })),
     ...kids
       .filter((k) => k.anchor?.messageId === key)
       .map((k) => ({
@@ -201,8 +221,10 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
     };
   }, [detached, paper, marked]);
 
-  const openMark = (childId: string, rect: DOMRect) => {
-    if (!ws.idx.byId.get(childId)?.hidden) return ws.select(childId);
+  const openMark = (markId: string, rect: DOMRect) => {
+    // A passage sent to a conversation is named "conversation~passage": it opens the conversation.
+    const childId = markId.split('~')[0];
+    if (!ws.idx.byId.get(childId)?.hidden) return ws.select(childId, markId === childId ? undefined : { focus: true });
     setDetached({ id: childId, ...at(rect) });
   };
   const openHighlight = (id: string, rect: DOMRect) => setMarked({ id, ...at(rect, 110) });

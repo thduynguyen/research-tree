@@ -206,26 +206,31 @@ function Links({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
         if (!level.selected) continue;
         const from = host.querySelector(`[data-pane-id="${level.parent.id}"]`);
         const to = host.querySelector(`[data-pane-id="${level.selected.id}"]`);
-        const marks = from?.querySelectorAll(`mark[data-child="${level.selected.id}"]`);
+        // The passage the panel hangs from, and any other passages sent to it later ("panel~passage"): a line from each.
+        const all = [...(from?.querySelectorAll<HTMLElement>(`mark[data-child="${level.selected.id}"], mark[data-child^="${level.selected.id}~"]`) ?? [])];
+        const groups = new Map<string, HTMLElement[]>();
+        for (const el of all) groups.set(el.dataset.child!, [...(groups.get(el.dataset.child!) ?? []), el]);
         // A panel filled by a browser, a terminal or code has its scrolling area put away: its body is what shows.
         const scroll = from?.querySelector('.pane-scroll')?.getBoundingClientRect();
         const view = scroll && scroll.height > 0 ? scroll : from?.querySelector('.pane-body')?.getBoundingClientRect();
-        if (!from || !to || !marks?.length || !view) continue;
+        if (!from || !to || !all.length || !view) continue;
         const parked = (el: Element) => el.closest<HTMLElement>('.cell')?.style.visibility === 'hidden';
         if (parked(from) || parked(to)) continue;
-        const mark = marks[marks.length - 1].getBoundingClientRect();
-        const target = to.getBoundingClientRect();
-        // Skip an end that is scrolled out of its pane or out of the strip of columns.
-        const y1 = mark.top + mark.height / 2;
-        if (y1 < view.top || y1 > view.bottom) continue;
-        if (strip && from.closest('.columns') && (mark.right < strip.left || mark.right > strip.right)) continue;
-        if (strip && to.closest('.columns') && (target.left < strip.left - 2 || target.left > strip.right)) continue;
-        const x1 = mark.right - base.left;
-        const x2 = target.left - base.left;
-        const y2 = Math.min(Math.max(target.top + 26, base.top + 8), base.bottom - 8) - base.top;
-        if (x2 <= x1 + 6) continue;
-        const bend = Math.max(28, (x2 - x1) / 2);
-        out.push({ d: `M${x1} ${y1 - base.top}C${x1 + bend} ${y1 - base.top} ${x2 - bend} ${y2} ${x2} ${y2}`, x: x1, y: y1 - base.top });
+        for (const marks of groups.values()) {
+          const mark = marks[marks.length - 1].getBoundingClientRect();
+          const target = to.getBoundingClientRect();
+          // Skip an end that is scrolled out of its pane or out of the strip of columns.
+          const y1 = mark.top + mark.height / 2;
+          if (y1 < view.top || y1 > view.bottom) continue;
+          if (strip && from.closest('.columns') && (mark.right < strip.left || mark.right > strip.right)) continue;
+          if (strip && to.closest('.columns') && (target.left < strip.left - 2 || target.left > strip.right)) continue;
+          const x1 = mark.right - base.left;
+          const x2 = target.left - base.left;
+          const y2 = Math.min(Math.max(target.top + 26, base.top + 8), base.bottom - 8) - base.top;
+          if (x2 <= x1 + 6) continue;
+          const bend = Math.max(28, (x2 - x1) / 2);
+          out.push({ d: `M${x1} ${y1 - base.top}C${x1 + bend} ${y1 - base.top} ${x2 - bend} ${y2} ${x2} ${y2}`, x: x1, y: y1 - base.top });
+        }
       }
       const next = out.map((p) => p.d).join('|');
       if (next !== key.current) {

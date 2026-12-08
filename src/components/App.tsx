@@ -319,9 +319,9 @@ export function App() {
         setView((cur) => choosePath(cur, ids));
         ask(node.id);
       },
-      async highlight(nodeId, messageId, start, end, quote, color) {
+      async highlight(nodeId, messageId, start, end, quote, color, to) {
         const t = Date.now();
-        await putHighlight({ id: uid(), nodeId, messageId, start, end, quote, color, createdAt: t, updatedAt: t });
+        await putHighlight({ id: uid(), nodeId, messageId, start, end, quote, color, ...(to ? { to } : {}), createdAt: t, updatedAt: t });
       },
       async setNote(nodeId, text) {
         const node = idx.byId.get(nodeId);
