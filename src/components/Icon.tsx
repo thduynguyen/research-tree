@@ -13,8 +13,8 @@ const paths: Record<string, ReactNode> = {
       <path d="M10.2 10.2L13.5 13.5" />
     </>
   ),
-  // A drop: the reader's Raindrop collection. A ribbon: save this page to it.
-  drop: <path d="M8 2.5c2.6 3 4 4.9 4 6.9a4 4 0 01-8 0c0-2 1.4-3.9 4-6.9z" strokeLinejoin="round" />,
+  // A cloud, as Raindrop's own button is: the reader's collection, and saving a page to it.
+  drop: <path d="M4.7 12.5a2.9 2.9 0 01-.5-5.76 3.9 3.9 0 017.5-.5 3.15 3.15 0 01-.4 6.26z" strokeLinejoin="round" />,
   bookmark: <path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z" strokeLinejoin="round" />,
   // A shield: the password vault.
   shield: <path d="M8 2.2l4.8 1.7v3.6c0 2.9-2 5.1-4.8 6.3-2.8-1.2-4.8-3.4-4.8-6.3V3.9z" strokeLinejoin="round" />,

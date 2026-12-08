@@ -87,6 +87,13 @@ export function App() {
   const [raindrop, setRaindrop] = useState(false);
   // The password vault, in its small window: not loaded until first asked for, then kept, shown or put away.
   const [vault, setVault] = useState<'unopened' | 'shown' | 'away'>('unopened');
+  // Raindrop's form for saving a page, in the same kind of small window; closed when put away.
+  const [saving, setSaving] = useState<string | null>(null);
+  useEffect(() => {
+    const save = (e: Event) => setSaving((e as CustomEvent<string>).detail);
+    window.addEventListener('rt-raindrop-save', save);
+    return () => window.removeEventListener('rt-raindrop-save', save);
+  }, []);
   const [views, setViews] = useState<Record<string, Partial<View>>>(() => loadJson(VIEWS_KEY, {}));
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [picked, setPicked] = useState<{ id: string; n: number; at: number } | null>(null);
@@ -600,6 +607,7 @@ export function App() {
           />
         )}
         </div>
+        {saving && <SitePopup key={saving} url={saving} label="Save to Raindrop" shown toggle='[aria-label$="to Raindrop"]' onHide={() => setSaving(null)} />}
         {vault !== 'unopened' && <SitePopup url={vaultUrl()} label="Bitwarden" shown={vault === 'shown'} toggle='.topbar [aria-label^="Bitwarden"]' onHide={() => setVault('away')} />}
         <SelectionPopover />
         {openingCode && (

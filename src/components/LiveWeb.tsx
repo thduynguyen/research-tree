@@ -322,7 +322,12 @@ const AGENT_LOOK = `
 
 /** Raindrop, where the reader keeps what there is to read: its list, and its form for saving a page. */
 export const RAINDROP = 'https://app.raindrop.io/';
-export const saveToRaindrop = (url: string, title: string) => window.open(`${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`, '_blank');
+/**
+ * Asks for Raindrop's form for saving a page. The app shows it in a small window of its own (App),
+ * signed in as the Raindrop panel is: they are the same browser inside the app.
+ */
+export const saveToRaindrop = (url: string, title: string) =>
+  window.dispatchEvent(new CustomEvent('rt-raindrop-save', { detail: `${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}` }));
 
 const STARTS = [
   ['Claude', 'https://claude.ai/'],
@@ -705,7 +710,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
         aria-label="Save this page to Raindrop"
         onClick={() => saveToRaindrop(view.current?.getURL() || typed, view.current?.getTitle() || latest.current.title)}
       >
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z" /></svg>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M4.7 12.5a2.9 2.9 0 01-.5-5.76 3.9 3.9 0 017.5-.5 3.15 3.15 0 01-.4 6.26z" /></svg>
       </button>
     </form>
   );

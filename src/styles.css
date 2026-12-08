@@ -642,3 +642,7 @@ body.resizing-x webview, body.resizing-x iframe, body.resizing-y webview, body.r
 .popover.said { display: block; max-width: 320px; padding: 8px 12px; color: var(--ink); font-size: 13px; }
 .popover.select .btn.more { min-width: 0; padding: 0 8px; color: var(--muted); letter-spacing: 1px; }
 .add-menu-rule { height: 1px; margin: 4px 6px; background: var(--line); }
+.page-jump { display: flex; align-items: center; gap: 3px; margin: 0 2px; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.page-jump input { min-height: 22px; padding: 0 3px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--ink); font: inherit; text-align: right; }
+.page-jump input:hover { background: var(--ground); }
+.page-jump input:focus { background: var(--panel); border-color: var(--accent); outline: 0; }

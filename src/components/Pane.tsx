@@ -409,8 +409,9 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
           {node.doc && (
             <IconButton icon="search" pressed={finding} label="Find in this PDF (Ctrl+F or ⌘F with the pointer over it)" onClick={() => setFinding(!finding)} />
           )}
+          {node.doc && <PageJump scroller={scroller} pages={node.doc.pages} />}
           {isDesktop && node.doc?.url && /^https?:/.test(node.doc.url) && (
-            <IconButton icon="bookmark" label="Save this paper to Raindrop" onClick={() => saveToRaindrop(node.doc!.url!, node.doc!.title || node.title)} />
+            <IconButton icon="drop" label="Save this paper to Raindrop" onClick={() => saveToRaindrop(node.doc!.url!, node.doc!.title || node.title)} />
           )}
           {node.doc && (
             <span className="zoom" role="group" aria-label="Zoom">
@@ -848,5 +849,81 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
       )}
       {isChat && !mini && !liveShell && <Composer node={node} autoFocus={ws.focus?.id === node.id && messages.length === 0} />}
     </section>
+  );
+}
+
+/**
+ * Which page of a PDF is being read, of how many, in the panel's header. Typing a number there and
+ * pressing Enter goes to that page. The page being read is the one across the upper third of the panel.
+ */
+function PageJump({ scroller, pages }: { scroller: React.RefObject<HTMLDivElement | null>; pages: number }) {
+  const [page, setPage] = useState(1);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [count, setCount] = useState(pages);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let frame = 0;
+    const read = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const all = el.querySelectorAll('.pdf-page');
+        if (!all.length) return;
+        setCount(all.length);
+        const box = el.getBoundingClientRect();
+        const line = box.top + box.height / 3;
+        let at = 1;
+        for (let i = 0; i < all.length; i++) {
+          if (all[i].getBoundingClientRect().top <= line) at = i + 1;
+          else break;
+        }
+        setPage(at);
+      });
+    };
+    read();
+    el.addEventListener('scroll', read, { passive: true });
+    // The pages arrive, and change size with the zoom, after the panel is there.
+    const seen = new MutationObserver(read);
+    seen.observe(el, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', read);
+      seen.disconnect();
+    };
+  }, [scroller]);
+  const go = (n: number) => {
+    const el = scroller.current;
+    const to = el?.querySelectorAll('.pdf-page')[Math.min(Math.max(1, n), count) - 1];
+    if (el && to) el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
+  };
+  return (
+    <form
+      className="page-jump"
+      title="The page being read, of how many. Type a page number and press Enter to go to it."
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = parseInt(typed ?? '', 10);
+        if (n) go(n);
+        setTyped(null);
+        (document.activeElement as HTMLElement | null)?.blur();
+      }}
+    >
+      <input
+        aria-label={`Page, of ${count}: type a number and press Enter to go to it`}
+        inputMode="numeric"
+        value={typed ?? String(page)}
+        style={{ width: `${Math.max(2, String(count).length) + 1}ch` }}
+        onFocus={(e) => {
+          setTyped(String(page));
+          e.target.select();
+        }}
+        onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
+        onBlur={() => setTyped(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') (e.target as HTMLElement).blur();
+        }}
+      />
+      <span>/ {count}</span>
+    </form>
   );
 }
