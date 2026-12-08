@@ -5,7 +5,7 @@ import { kindLabel, pathFrom, preview, summarize } from '../tree';
 import { MAX_PINNED, freshNotes, useWorkspace } from '../workspace';
 import { Composer } from './Composer';
 import { LiveTerminal } from './LiveTerminal';
-import { LiveWeb, WEB_AGENTS, isDesktop, webAgent } from './LiveWeb';
+import { LiveWeb, WEB_AGENTS, isDesktop, saveToRaindrop, webAgent } from './LiveWeb';
 import { hasFolder } from '../folder';
 import { CodeFolder, CodeView } from './CodeView';
 import { WebView } from './WebView';
@@ -350,6 +350,9 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
           />
           {node.doc && (
             <IconButton icon="search" pressed={finding} label="Find in this PDF (Ctrl+F or ⌘F with the pointer over it)" onClick={() => setFinding(!finding)} />
+          )}
+          {isDesktop && node.doc?.url && /^https?:/.test(node.doc.url) && (
+            <IconButton icon="bookmark" label="Save this paper to Raindrop" onClick={() => saveToRaindrop(node.doc!.url!, node.doc!.title || node.title)} />
           )}
           {node.doc && (
             <span className="zoom" role="group" aria-label="Zoom">

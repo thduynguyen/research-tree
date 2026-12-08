@@ -62,6 +62,9 @@ h2, h3 { margin: 0; }
 /* Shell */
 .app { display: flex; flex-direction: column; height: 100dvh; }
 .shell { flex: 1; min-height: 0; display: flex; }
+/* A narrow panel at the side of the window, beside the columns: the Raindrop collection. */
+.drawer { flex: none; width: 380px; max-width: 45vw; margin: 0 6px 6px 0; animation: none; }
+.drawer .pane-name { padding-left: 2px; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar {
   display: flex; align-items: center; gap: 4px;
@@ -75,7 +78,7 @@ html.desktop .topbar :is(button, a, input, select) { -webkit-app-region: no-drag
 /* Room for the window's own buttons at the start of the strip, when the window has no title bar of its own. */
 html.inset:not(.fullscreen) .topbar { padding-left: 84px; }
 .menu { display: none; }
-.crumbs { display: flex; align-items: center; margin-left: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
+.crumbs { flex: 1; display: flex; align-items: center; margin-left: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
 .crumb { display: inline-flex; align-items: center; }
 .crumb .link { max-width: 260px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

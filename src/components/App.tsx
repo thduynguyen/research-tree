@@ -9,7 +9,8 @@ import { buildIndex, pathFrom, shorten } from '../tree';
 import type { TreeNode } from '../types';
 import { MAX_PINNED, WorkspaceCtx, freshNotes, choosePath, resolveView, type View, type Workspace } from '../workspace';
 import { Columns } from './Columns';
-import { RAINDROP, isDesktop, startWith } from './LiveWeb';
+import { isDesktop, startWith } from './LiveWeb';
+import { RaindropPanel } from './Raindrop';
 import { OpenCode } from './OpenCode';
 import { OpenPdf } from './OpenPdf';
 import { Handle } from './Handle';
@@ -81,6 +82,8 @@ export function App() {
   const [history, setHistory] = useState<string[]>([]);
   // Sessions stepped back from, nearest last, for the forward button. Going somewhere new clears it.
   const [future, setFuture] = useState<string[]>([]);
+  // Whether the Raindrop collection is open at the side of the window.
+  const [raindrop, setRaindrop] = useState(false);
   const [views, setViews] = useState<Record<string, Partial<View>>>(() => loadJson(VIEWS_KEY, {}));
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [picked, setPicked] = useState<{ id: string; n: number; at: number } | null>(null);
@@ -458,6 +461,7 @@ export function App() {
 
   if (!workspace) return <div className="loading">Loading…</div>;
 
+
   const previous = [...history].reverse().find((id) => id !== workspace.session.id && visible.some((s) => s.id === id));
   const previousTitle = visible.find((s) => s.id === previous)?.title;
   const goBack = () => {
@@ -505,6 +509,9 @@ export function App() {
               </span>
             ))}
           </nav>
+          {isDesktop && (
+            <IconButton icon="drop" pressed={raindrop} label={raindrop ? 'Close the Raindrop panel' : 'Raindrop: look through your collection and open something from it'} onClick={() => setRaindrop(!raindrop)} />
+          )}
         </header>
         <div className="shell">
         <div className="sidebar-slot">
@@ -524,16 +531,6 @@ export function App() {
             onNew={(projectId) => void createSession(projectId).then((s) => workspace.openSession(s.id))}
             onOpenPdf={(projectId) => setOpeningPdf({ projectId })}
             onBrowser={folder ? (projectId) => void createSession(projectId, undefined, { title: 'Web page', web: { url: '' } }).then((s) => workspace.openSession(s.id)) : undefined}
-            // Raindrop's list is one session, opened again each time; a bookmark pressed in it opens beside it.
-            onRaindrop={
-              isDesktop
-                ? (projectId) => {
-                    const there = visible.find((x) => idx.byId.get(x.rootNodeId)?.web?.url.startsWith(RAINDROP));
-                    if (there) return workspace.openSession(there.id);
-                    void createSession(projectId, undefined, { title: 'Raindrop', web: { url: RAINDROP } }).then((made) => workspace.openSession(made.id));
-                  }
-                : undefined
-            }
             onVsCode={folder ? (projectId) => void openInVsCode((projects ?? []).find((p) => p.id === projectId && !p.deleted)?.name ?? 'Inbox').catch((e) => setFolderStatus(String(e instanceof Error ? e.message : e))) : undefined}
             onCode={folder ? (projectId) => setOpeningCode({ projectId }) : undefined}
             onTerminal={folder ? (projectId) => void createSession(projectId, undefined, { title: 'Terminal', terminal: '' }).then((s) => workspace.openSession(s.id)) : undefined}
@@ -584,6 +581,18 @@ export function App() {
         <main className="main">
           <Columns />
         </main>
+        {raindrop && (
+          <RaindropPanel
+            onClose={() => setRaindrop(false)}
+            // What is picked from the collection opens as a session of its own, in the project on screen.
+            onOpen={(address) => {
+              const pdf = pdfUrlOf(address) ?? (/\.pdf($|[?#])/i.test(address) ? address : null);
+              void createSession(workspace.session.projectId, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: 'Web page', web: { url: address } }).then((made) =>
+                workspace.openSession(made.id),
+              );
+            }}
+          />
+        )}
         </div>
         <SelectionPopover />
         {openingCode && (

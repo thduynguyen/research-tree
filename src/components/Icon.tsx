@@ -13,6 +13,9 @@ const paths: Record<string, ReactNode> = {
       <path d="M10.2 10.2L13.5 13.5" />
     </>
   ),
+  // A drop: the reader's Raindrop collection. A ribbon: save this page to it.
+  drop: <path d="M8 2.5c2.6 3 4 4.9 4 6.9a4 4 0 01-8 0c0-2 1.4-3.9 4-6.9z" strokeLinejoin="round" />,
+  bookmark: <path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z" strokeLinejoin="round" />,
   plus: <path d="M8 3.5v9M3.5 8h9" />,
   close: <path d="M4 4l8 8M12 4l-8 8" />,
   lock: (

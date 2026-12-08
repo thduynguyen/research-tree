@@ -277,10 +277,9 @@ const AGENT_LOOK = `
 
 /** Raindrop, where the reader keeps what there is to read: its list, and its form for saving a page. */
 export const RAINDROP = 'https://app.raindrop.io/';
-const saveToRaindrop = (url: string, title: string) => window.open(`${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`, '_blank');
+export const saveToRaindrop = (url: string, title: string) => window.open(`${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`, '_blank');
 
 const STARTS = [
-  ['Raindrop', RAINDROP],
   ['Claude', 'https://claude.ai/'],
   ['ChatGPT', 'https://chatgpt.com/'],
   ['Gemini', 'https://gemini.google.com/'],
@@ -605,7 +604,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, barSlot }: P
         aria-label="Save this page to Raindrop"
         onClick={() => saveToRaindrop(view.current?.getURL() || typed, view.current?.getTitle() || latest.current.title)}
       >
-        ☆
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z" /></svg>
       </button>
     </form>
   );
