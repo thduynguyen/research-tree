@@ -92,6 +92,15 @@ const ACCESS: Record<string, string> = {
   auto: 'may change files and run commands, without asking',
 };
 
+// The message boxes now on screen, by conversation.
+const drafts = new Map<string, (more: string) => void>();
+/** Adds text to the message being written in a conversation's own box, and says whether that box is on screen. */
+export function addToDraft(nodeId: string, more: string): boolean {
+  const add = drafts.get(nodeId);
+  add?.(more);
+  return !!add;
+}
+
 export function Composer(props: { node: TreeNode; autoFocus: boolean }) {
   return props.node.terminal !== undefined ? <TerminalInput {...props} /> : <ChatComposer {...props} />;
 }
@@ -184,6 +193,18 @@ function ChatComposer({ node, autoFocus }: { node: TreeNode; autoFocus: boolean 
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<ModelRef | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  // A passage chosen elsewhere can be added to what is being written here.
+  useEffect(() => {
+    drafts.set(node.id, (more) => {
+      setText((was) => (was.trim() ? `${was.replace(/\s+$/, '')}\n\n${more}` : more));
+      requestAnimationFrame(() => {
+        const el = input.current;
+        el?.focus();
+        el?.setSelectionRange(el.value.length, el.value.length);
+      });
+    });
+    return () => void drafts.delete(node.id);
+  }, [node.id]);
 
   useEffect(() => {
     if (autoFocus) input.current?.focus();

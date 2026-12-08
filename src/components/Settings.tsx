@@ -1,5 +1,6 @@
 import { setTermTheme, termTheme } from './LiveTerminal';
 import { setVaultUrl, vaultUrl } from './SitePopup';
+import { setSteadyPdf, steadyPdf } from './PdfView';
 import { useState } from 'react';
 import { cleanUrl, serverExtras, keyedProviders, providers, type Provider } from '../providers';
 import { updateSettings, useSettings, type GithubConfig } from '../settings';
@@ -210,6 +211,18 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
             </div>
           </>
         )}
+
+        <h3>Reading</h3>
+        <div className="card-static">
+          <div className="field-row">
+            <label htmlFor="pdf-steady"><strong>A zoomed-in PDF, under the trackpad, moves</strong></label>
+            <select id="pdf-steady" defaultValue={steadyPdf() ? 'on' : 'off'} onChange={(e) => setSteadyPdf(e.target.value === 'on')}>
+              <option value="on">Only up and down</option>
+              <option value="off">In any direction</option>
+            </select>
+          </div>
+          <div className="hint">Moving only up and down, the page is moved sideways by the scrollbar under it, or by scrolling with Shift held.</div>
+        </div>
 
         <h3>Terminal</h3>
         <div className="card-static">

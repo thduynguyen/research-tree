@@ -269,6 +269,43 @@ const FOCUS_BOX = `(() => {
   return true;
 })()`;
 
+/** Puts the cursor at the end of what is written in the page's message box, and says whether there is a box. */
+const FOCUS_END = `(() => {
+  const seen = (el) => el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().height > 10;
+  const box =
+    [...document.querySelectorAll('div.ProseMirror[contenteditable="true"], rich-textarea .ql-editor, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]')].find(seen) ||
+    [...document.querySelectorAll('textarea')].find(seen);
+  if (!box) return false;
+  box.focus();
+  if (box.tagName === 'TEXTAREA') box.setSelectionRange(box.value.length, box.value.length);
+  else {
+    const end = document.createRange();
+    end.selectNodeContents(box);
+    end.collapse(false);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(end);
+  }
+  return true;
+})()`;
+
+// The agent panels now showing a page, by panel: each can be handed text for its message box.
+const boxes = new Map<string, (text: string) => Promise<boolean>>();
+/**
+ * Types text into the message box of an agent's page already open in a panel, after what is there,
+ * without sending it. 'absent' when the panel has no page up (asleep, or still loading), 'nobox'
+ * when the page has no message box to be found.
+ */
+export async function typeInto(nodeId: string, text: string): Promise<'typed' | 'absent' | 'nobox'> {
+  const type = boxes.get(nodeId);
+  if (!type) return 'absent';
+  try {
+    return (await type(text)) ? 'typed' : 'nobox';
+  } catch {
+    return 'absent';
+  }
+}
+
 /** Makes an agent's page sit in the app as one of its panels: on white, like the rest. */
 const AGENT_LOOK = `
   html, body, #root, main { background: #ffffff !important; }
@@ -563,6 +600,13 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
         // Not ready.
       }
     };
+    boxes.set(latest.current.id, async (text) => {
+      if (!pageReady.current || !(await el.executeJavaScript<boolean>(FOCUS_END))) return false;
+      el.focus();
+      await el.insertText(text);
+      return true;
+    });
+    const mine = latest.current.id;
     // The app says when a page asked for a new tab, and which page: this panel answers for its own.
     const linked = (e: Event) => {
       const { from, url } = (e as CustomEvent<{ from: number; url: string }>).detail;
@@ -583,6 +627,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
     el.addEventListener('did-navigate-in-page', moved);
     el.addEventListener('page-title-updated', named);
     return () => {
+      boxes.delete(mine);
       window.removeEventListener('rt-open-link', linked);
       el.removeEventListener('did-stop-loading', settled);
       el.removeEventListener('did-navigate', resize);

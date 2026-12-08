@@ -248,6 +248,15 @@ interface Props {
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4;
 
+const STEADY_KEY = 'rt.pdfSteady';
+const STEADY_CHANGED = 'rt-pdf-steady';
+/** Whether a zoomed-in PDF is kept from moving sideways under the trackpad. On unless turned off. */
+export const steadyPdf = () => localStorage.getItem(STEADY_KEY) !== 'off';
+export const setSteadyPdf = (on: boolean) => {
+  localStorage.setItem(STEADY_KEY, on ? 'on' : 'off');
+  window.dispatchEvent(new Event(STEADY_CHANGED));
+};
+
 export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, marksIn, finding, findSlot, onFinding }: Props) {
   const ws = useWorkspace();
   const doc = node.doc!;
@@ -330,8 +339,18 @@ export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, mark
       live.current.onZoom(to);
     };
 
+    scroller.classList.toggle('steady-x', steadyPdf());
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey) {
+        // A page zoomed wider than its panel drifts sideways under two fingers that meant to go
+        // down. Held steady, it moves only up and down; sideways it is moved by its scrollbar, or
+        // with Shift held. A page that fits is left alone, so that sideways still moves the columns.
+        if (steadyPdf() && !e.shiftKey && e.deltaX !== 0 && scroller.scrollWidth > scroller.clientWidth + 1) {
+          e.preventDefault();
+          scroller.scrollTop += e.deltaY;
+        }
+        return;
+      }
       e.preventDefault();
       zoomTo(live.current.zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
     };
@@ -362,12 +381,15 @@ export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, mark
 
     // These must be able to cancel the browser's own page zoom, so they cannot be passive listeners.
     const active = { passive: false } as const;
+    const steadied = () => scroller.classList.toggle('steady-x', steadyPdf());
+    window.addEventListener(STEADY_CHANGED, steadied);
     scroller.addEventListener('wheel', onWheel, active);
     scroller.addEventListener('gesturestart', onGestureStart, active);
     scroller.addEventListener('gesturechange', onGestureChange, active);
     scroller.addEventListener('touchstart', onTouchStart, { passive: true });
     scroller.addEventListener('touchmove', onTouchMove, active);
     return () => {
+      window.removeEventListener(STEADY_CHANGED, steadied);
       scroller.removeEventListener('wheel', onWheel);
       scroller.removeEventListener('gesturestart', onGestureStart);
       scroller.removeEventListener('gesturechange', onGestureChange);

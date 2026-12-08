@@ -5,7 +5,8 @@ import { pageOf, type TreeNode } from '../types';
 import { pasteToTerminal } from './LiveTerminal';
 import { useWorkspace } from '../workspace';
 import { db } from '../db';
-import { WEB_AGENTS, isDesktop, webAgent } from './LiveWeb';
+import { WEB_AGENTS, isDesktop, typeInto, webAgent } from './LiveWeb';
+import { addToDraft } from './Composer';
 import { HIGHLIGHT_COLORS } from './PdfView';
 
 interface Target {
@@ -141,7 +142,13 @@ export function SelectionPopover() {
   if (!target) return said ? <div className="popover select said" style={{ left: said.x, top: said.y }} role="status">{said.text}</div> : null;
   // The terminal a passage goes to: one on the line being looked at if there is one (the deepest),
   // else one opened from this panel, else the one used last in the session.
-  const terminals = [...ws.idx.byId.values()].filter((n) => n.terminal !== undefined && !n.deleted);
+  // Only terminals of the session on screen: one in another session is not somewhere to send this.
+  const inSession = (n: TreeNode) => {
+    let cur: TreeNode | undefined = n;
+    for (let hops = 0; cur?.parentId && hops < 200; hops++) cur = ws.idx.byId.get(cur.parentId);
+    return cur?.id === ws.session.rootNodeId;
+  };
+  const terminals = [...ws.idx.byId.values()].filter((n) => n.terminal !== undefined && !n.deleted && inSession(n));
   const onLine = ws.trail.filter((n) => n.terminal !== undefined);
   const newest = (list: TreeNode[]) => [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0];
   const terminal = onLine[onLine.length - 1] ?? newest(terminals.filter((n) => n.parentId === target.nodeId)) ?? newest(terminals);
@@ -156,6 +163,36 @@ export function SelectionPopover() {
     }
     if (result === 'refused') setSaid({ text: 'Not sent: the program in that terminal would run each line as a command. Start the agent there first.', x: at.x, y: at.y });
     if (result === 'absent') setSaid({ text: 'Not sent: that terminal is not running. Open its panel and try again.', x: at.x, y: at.y });
+  };
+  // The conversation a passage can be added to, in place of opening a new one: the one the passage
+  // is in; else the one open beside what is being read, on the line being looked at; else the newest
+  // one opened from this panel. A conversation is an agent's page or the app's own chat.
+  const talks = (n: TreeNode) => (n.web ? AGENT_SITE.test(n.web.url) : !n.doc && !n.code && n.terminal === undefined && n.note === undefined && !n.deleted);
+  const at = ws.trail.findIndex((n) => n.id === target.nodeId);
+  const own = ws.idx.byId.get(target.nodeId);
+  const chat =
+    (own && talks(own) ? own : undefined) ??
+    (at >= 0 ? ws.trail.slice(at + 1).find(talks) : undefined) ??
+    newest((ws.idx.childrenOf.get(target.nodeId) ?? []).filter(talks));
+  const toChat = async (to: TreeNode, from: Target) => {
+    const source = ws.idx.byId.get(from.nodeId);
+    const here = source && source.id !== to.id ? source.doc?.title ?? source.web?.title ?? source.title ?? '' : '';
+    const page = source?.doc ? pageOf(from.messageId) : undefined;
+    const text = `About this passage${here ? ` from "${here}"` : ''}${page ? `, page ${page}` : ''}: "${from.quote.replace(/\s+/g, ' ')}" `;
+    // The passage keeps a mark of its own where it was read, since no new panel will point back to it.
+    if (source?.id !== to.id) void ws.highlight(from.nodeId, from.messageId, from.start, from.end, from.quote, color);
+    ws.select(to.id, { focus: true });
+    const web = !!to.web;
+    // A panel that was out of view, or asleep, may take a moment to be there.
+    let result: string = 'absent';
+    for (let tries = 0; tries < 30 && result === 'absent'; tries++) {
+      if (tries) await new Promise((done) => setTimeout(done, 300));
+      result = web ? await typeInto(to.id, text) : addToDraft(to.id, text) ? 'typed' : 'absent';
+    }
+    if (result !== 'typed') {
+      void navigator.clipboard?.writeText(text).catch(() => undefined);
+      setSaid({ text: 'That conversation could not be written in. The passage is copied: paste it there.', x: from.x, y: from.y });
+    }
   };
   const run = (action: () => Promise<void>) => {
     document.getSelection()?.removeAllRanges();
@@ -205,6 +242,16 @@ export function SelectionPopover() {
           onClick={() => run(() => toTerminal(terminal.id, target))}
         >
           To terminal
+        </button>
+      )}
+      {chat && (
+        <button
+          className="btn"
+          title={`Add this passage to the conversation already open, “${chat.title || 'Conversation'}”, which knows what was sent to it before. Nothing is sent: add your question.`}
+          onMouseDown={hold}
+          onClick={() => run(() => toChat(chat, target))}
+        >
+          To chat
         </button>
       )}
       <button
