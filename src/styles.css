@@ -646,3 +646,7 @@ body.resizing-x webview, body.resizing-x iframe, body.resizing-y webview, body.r
 .page-jump input { min-height: 22px; padding: 0 3px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--ink); font: inherit; text-align: right; }
 .page-jump input:hover { background: var(--ground); }
 .page-jump input:focus { background: var(--panel); border-color: var(--accent); outline: 0; }
+.pdf-page.over-link .textLayer :is(span, br), .pdf-page.over-link .textLayer { cursor: pointer; }
+.pdf-preview { position: fixed; z-index: 40; overflow: hidden; background: #fff; border: 1px solid rgba(22, 24, 29, 0.2); border-radius: 10px; box-shadow: 0 10px 34px rgba(22, 24, 29, 0.3); pointer-events: none; }
+.pdf-preview canvas { position: absolute; }
+.page-jump .icon-btn { min-width: 20px; width: 20px; font-size: 16px; line-height: 1; }

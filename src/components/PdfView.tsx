@@ -6,6 +6,89 @@ import { findAll, locate } from '../text';
 import { pageKey, type TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
 import { hoverProps, wrapRange, type Mark } from './MessageBody';
+import { leap } from '../pdfJumps';
+
+/** A link drawn into a page: where it is, as shares of the page, and where it leads. */
+export interface PageLink {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Another place in the same PDF: a named place, or the place itself as the PDF records it. */
+  dest?: string | unknown[];
+  url?: string;
+}
+
+/** The page (counted from 1) a link inside the PDF leads to, and the point on it, in the page's own units from its top left. */
+async function placeOf(pdf: PdfDocument, dest: string | unknown[]): Promise<{ page: number; x: number; y: number } | null> {
+  const found = typeof dest === 'string' ? await pdf.getDestination(dest) : dest;
+  if (!Array.isArray(found) || !found.length) return null;
+  const ref = found[0];
+  const index = typeof ref === 'number' ? ref : await pdf.getPageIndex(ref as never).catch(() => -1);
+  if (index < 0 || index >= pdf.numPages) return null;
+  const kind = (found[1] as { name?: string } | undefined)?.name;
+  const num = (v: unknown) => (typeof v === 'number' ? v : null);
+  const [px, py] = kind === 'XYZ' ? [num(found[2]), num(found[3])] : kind === 'FitH' || kind === 'FitBH' ? [null, num(found[2])] : kind === 'FitR' ? [num(found[2]), num(found[5])] : [null, null];
+  const view = (await pdf.getPage(index + 1)).getViewport({ scale: 1 });
+  if (py === null) return { page: index + 1, x: 0, y: 0 };
+  const [x, y] = view.convertToViewportPoint(px ?? 0, py);
+  return { page: index + 1, x: px === null ? 0 : x, y };
+}
+
+const PREVIEW = { w: 460, h: 230 };
+/**
+ * A small look at where a link inside the PDF leads (a reference, a figure, an equation), shown
+ * by the link while the pointer rests on it.
+ */
+function LinkPreview({ pdf, dest, at, scale }: { pdf: PdfDocument; dest: string | unknown[]; at: DOMRect; scale: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [shown, setShown] = useState<{ page: number; left: number; top: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let task: { cancel(): void; promise: Promise<unknown> } | undefined;
+    void (async () => {
+      const place = await placeOf(pdf, dest).catch(() => null);
+      if (!place || cancelled) return;
+      const page = await pdf.getPage(place.page);
+      const natural = page.getViewport({ scale: 1 });
+      const s = Math.min(2.2, Math.max(1.15, scale));
+      const w = natural.width * s;
+      const h = natural.height * s;
+      const viewport = page.getViewport({ scale: s * (window.devicePixelRatio || 1) });
+      const sheet = canvas.current;
+      if (!sheet || cancelled) return;
+      sheet.width = Math.floor(viewport.width);
+      sheet.height = Math.floor(viewport.height);
+      task = page.render({ canvas: sheet, canvasContext: sheet.getContext('2d')!, viewport });
+      const drawn = await task.promise.then(() => true, () => false);
+      if (cancelled || !drawn) return;
+      const clamp = (v: number, max: number) => Math.min(Math.max(0, v), Math.max(0, max));
+      setShown({ page: place.page, left: -clamp(place.x * s - 14, w - PREVIEW.w), top: -clamp(place.y * s - 22, h - PREVIEW.h), w, h });
+    })();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [pdf, dest, scale]);
+  const below = at.bottom + 10 + PREVIEW.h < window.innerHeight;
+  return createPortal(
+    <div
+      className="pdf-preview"
+      aria-hidden="true"
+      style={{
+        left: Math.min(Math.max(8, at.left - 20), window.innerWidth - PREVIEW.w - 8),
+        top: below ? at.bottom + 8 : Math.max(8, at.top - PREVIEW.h - 8),
+        width: PREVIEW.w,
+        height: PREVIEW.h,
+        visibility: shown ? 'visible' : 'hidden',
+      }}
+    >
+      <canvas ref={canvas} style={shown ? { left: shown.left, top: shown.top, width: shown.w, height: shown.h } : undefined} />
+      {shown && <span className="pdf-page-no">page {shown.page}</span>}
+    </div>,
+    document.body,
+  );
+}
 
 export const HIGHLIGHT_COLORS = [
   { name: 'Yellow', value: '#ffd84d' },
@@ -29,6 +112,9 @@ interface PageProps {
   marks: PageMark[];
   onMark: (mark: HTMLElement) => void;
   onHover: (id: string | null, at?: DOMRect) => void;
+  /** The pointer came to rest over a link, or left it. */
+  onLinkHover: (link: PageLink | null, at?: DOMRect) => void;
+  onLinkFollow: (link: PageLink) => void;
 }
 
 /**
@@ -36,7 +122,23 @@ interface PageProps {
  * The text layer scales with a CSS variable, so the page follows the column's
  * width at once and the bitmap is redrawn only when the width settles.
  */
-function Page({ pdf, number, nodeId, base, renderWidth, marks, onMark, onHover }: PageProps) {
+function Page({ pdf, number, nodeId, base, renderWidth, marks, onMark, onHover, onLinkHover, onLinkFollow }: PageProps) {
+  // The page's links. They are not drawn as things of their own, which would get in the way of
+  // selecting the text under them: the pointer's place is checked against them instead.
+  const links = useRef<PageLink[] | null>(null);
+  const over = useRef<PageLink | null>(null);
+  const linkAt = (e: React.MouseEvent) => {
+    const box = host.current!.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width;
+    const y = (e.clientY - box.top) / box.height;
+    return links.current?.find((l) => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1) ?? null;
+  };
+  const leave = () => {
+    if (!over.current) return;
+    over.current = null;
+    host.current?.classList.remove('over-link');
+    onLinkHover(null);
+  };
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -81,6 +183,15 @@ function Page({ pdf, number, nodeId, base, renderWidth, marks, onMark, onHover }
         target.width = sheet.width;
         target.height = sheet.height;
         target.getContext('2d')!.drawImage(sheet, 0, 0);
+      }
+      if (!links.current) {
+        const found = await page.getAnnotations().catch(() => []);
+        links.current = found.flatMap((a: { subtype?: string; rect?: number[]; url?: string; dest?: string | unknown[] }) => {
+          if (a.subtype !== 'Link' || !a.rect || (!a.url && !a.dest)) return [];
+          const [ax, ay] = natural.convertToViewportPoint(a.rect[0], a.rect[1]);
+          const [bx, by] = natural.convertToViewportPoint(a.rect[2], a.rect[3]);
+          return [{ x0: Math.min(ax, bx) / natural.width, x1: Math.max(ax, bx) / natural.width, y0: Math.min(ay, by) / natural.height, y1: Math.max(ay, by) / natural.height, url: a.url, dest: a.dest }];
+        });
       }
       if (!text) {
         const content = await page.getTextContent();
@@ -143,6 +254,25 @@ function Page({ pdf, number, nodeId, base, renderWidth, marks, onMark, onHover }
       className="pdf-page"
       ref={host}
       style={{ width: `calc(var(--total-scale-factor) * ${size.w}px)`, height: `calc(var(--total-scale-factor) * ${size.h}px)` }}
+      onMouseMove={(e) => {
+        // Not while a selection is being dragged across a link.
+        const link = e.buttons ? null : linkAt(e);
+        if (link === over.current) return;
+        if (!link) return leave();
+        over.current = link;
+        host.current!.classList.add('over-link');
+        host.current!.title = link.url ?? '';
+        const box = host.current!.getBoundingClientRect();
+        onLinkHover(link, new DOMRect(box.left + link.x0 * box.width, box.top + link.y0 * box.height, (link.x1 - link.x0) * box.width, (link.y1 - link.y0) * box.height));
+      }}
+      onMouseLeave={leave}
+      onClick={(e) => {
+        // A press on a link follows it, unless it ended a selection or was on a highlight, which has its own menu.
+        const link = linkAt(e);
+        if (!link || !getSelection()?.isCollapsed || (e.target as HTMLElement).closest('mark[data-child], mark[data-hl]')) return;
+        leave();
+        onLinkFollow(link);
+      }}
     >
       <canvas ref={canvas} aria-hidden="true" />
       <div
@@ -238,6 +368,8 @@ interface Props {
   onHover: (id: string | null, at?: DOMRect) => void;
   /** The marks to draw on one page, worked out by the panel so that all kinds of text share the rules. */
   marksIn: (key: string) => (Mark & { quote: string })[];
+  /** A link to somewhere outside the PDF was pressed. */
+  onLink: (url: string) => void;
   /** Whether the search bar is open, and the place in the panel where it is drawn. */
   finding: boolean;
   findSlot: HTMLElement | null;
@@ -257,7 +389,16 @@ export const setSteadyPdf = (on: boolean) => {
   window.dispatchEvent(new Event(STEADY_CHANGED));
 };
 
-export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, marksIn, finding, findSlot, onFinding }: Props) {
+export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, marksIn, onLink, finding, findSlot, onFinding }: Props) {
+  // The link the pointer is resting on, once it has rested a moment: its destination is previewed.
+  const [peek, setPeek] = useState<{ link: PageLink; at: DOMRect } | null>(null);
+  const peekTimer = useRef(0);
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
+  const linkHover = (link: PageLink | null, at?: DOMRect) => {
+    clearTimeout(peekTimer.current);
+    if (!link || !at || !link.dest) return setPeek(null);
+    peekTimer.current = window.setTimeout(() => setPeek({ link, at }), 350);
+  };
   const ws = useWorkspace();
   const doc = node.doc!;
   const frame = useRef<HTMLDivElement>(null);
@@ -587,6 +728,26 @@ export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, mark
               ),
             ]}
             onHover={onHover}
+            onLinkHover={linkHover}
+            onLinkFollow={(link) => {
+              clearTimeout(peekTimer.current);
+              setPeek(null);
+              if (link.url) return onLink(link.url);
+              const pdf = status.pdf;
+              void placeOf(pdf, link.dest!).then((place) => {
+                const scroller = frame.current?.closest<HTMLElement>('.pane-scroll');
+                const to = frame.current?.querySelectorAll('.pdf-page')[place ? place.page - 1 : -1];
+                if (!place || !scroller || !to) return;
+                void pdf.getPage(place.page).then((page) => {
+                  const box = to.getBoundingClientRect();
+                  const down = (place.y / page.getViewport({ scale: 1 }).height) * box.height;
+                  // Where the panel was is kept, for the back button in its header.
+                  leap(scroller, () => {
+                    scroller.scrollTop += box.top - scroller.getBoundingClientRect().top + down - 48;
+                  });
+                });
+              });
+            }}
             onMark={(mark) => {
               const at = mark.getBoundingClientRect();
               if (mark.dataset.child) onOpen(mark.dataset.child, at);
@@ -594,7 +755,7 @@ export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, mark
             }}
           />
         ))}
-
+      {peek?.link.dest && <LinkPreview pdf={status.pdf} dest={peek.link.dest} at={peek.at} scale={pageWidth / status.base.w} />}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { Composer } from './Composer';
 import { LiveTerminal } from './LiveTerminal';
 import { LiveWeb, WEB_AGENTS, isDesktop, saveToRaindrop, startWith, webAgent } from './LiveWeb';
 import { readingFiles } from '../reading';
+import { canStep, leap, step, watchJumps } from '../pdfJumps';
 import { AGENT_SITE } from '../layout';
 import { hasFolder } from '../folder';
 import { CodeFolder, CodeView } from './CodeView';
@@ -553,6 +554,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
             onHighlight={openHighlight}
             onHover={hoverHighlight}
             marksIn={marksIn}
+            onLink={openLink}
             finding={finding}
             findSlot={findSlot}
             onFinding={setFinding}
@@ -894,8 +896,15 @@ function PageJump({ scroller, pages }: { scroller: React.RefObject<HTMLDivElemen
   const go = (n: number) => {
     const el = scroller.current;
     const to = el?.querySelectorAll('.pdf-page')[Math.min(Math.max(1, n), count) - 1];
-    if (el && to) el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
+    if (el && to)
+      leap(el, () => {
+        el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
+      });
   };
+  // Back to where the panel was before a link was followed or a page number typed, and forward again.
+  const [, redraw] = useState(0);
+  useEffect(() => watchJumps(() => redraw((n) => n + 1)), []);
+  const el = scroller.current;
   return (
     <form
       className="page-jump"
@@ -924,6 +933,12 @@ function PageJump({ scroller, pages }: { scroller: React.RefObject<HTMLDivElemen
         }}
       />
       <span>/ {count}</span>
+      {(canStep(el, 'back') || canStep(el, 'forward')) && (
+        <>
+          <button type="button" className="icon-btn" disabled={!canStep(el, 'back')} aria-label="Back to where you were in this PDF" title="Back to where you were in this PDF" onClick={() => el && step(el, 'back')}>‹</button>
+          <button type="button" className="icon-btn" disabled={!canStep(el, 'forward')} aria-label="Forward again in this PDF" title="Forward again in this PDF" onClick={() => el && step(el, 'forward')}>›</button>
+        </>
+      )}
     </form>
   );
 }
