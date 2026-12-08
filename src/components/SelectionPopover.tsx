@@ -114,6 +114,10 @@ export function SelectionPopover() {
   const toWeb = isDesktop && agent in WEB_AGENTS;
   // Said in the popover's place when a passage could not be handed to a terminal.
   const [said, setSaid] = useState<{ text: string; x: number; y: number } | null>(null);
+  // The less used ways to send a passage, behind the three dots; folded again for each new selection.
+  const [more, setMore] = useState(false);
+  const picked = target ? `${target.nodeId}:${target.messageId}:${target.start}:${target.end}` : '';
+  useEffect(() => setMore(false), [picked]);
   useEffect(() => {
     if (!said) return;
     const timer = window.setTimeout(() => setSaid(null), 5000);
@@ -194,6 +198,37 @@ export function SelectionPopover() {
       setSaid({ text: 'That conversation could not be written in. The passage is copied: paste it there.', x: from.x, y: from.y });
     }
   };
+  // A new panel asked about the passage at once: the chosen agent's own page in the desktop app, else the app's own chat.
+  const askNew = async () => {
+    // In the desktop app the passage goes to the chosen agent's own page, which is asked about it at once.
+    if (!toWeb) return ws.branch(nodeId, messageId, start, end, quote, { color });
+    // The agent is given what the passage sits under, whole: the paper or page being read, and each
+    // discussion on the way down to it. Nearest first in the list; at most three. Nothing above
+    // what is being read is given.
+    const files: { name: string; type: string; data: ArrayBuffer }[] = [];
+    const from = ws.idx.byId.get(nodeId);
+    let reading = '';
+    for (let cur = from; cur && files.length < 3 && !reading; cur = cur.parentId ? ws.idx.byId.get(cur.parentId) : undefined) {
+      if (!cur.doc && !cur.web) continue;
+      const title = cur.doc?.title ?? cur.web?.title ?? cur.title ?? 'document';
+      const link = cur.web?.url ?? cur.doc?.url ?? '';
+      const kept = cur.doc?.fingerprint ? await db.files.get(cur.doc.fingerprint) : cur.web?.url ? await db.files.get(`web:${cur.web.url}`) : undefined;
+      const safe = title.replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 60) || 'document';
+      if (kept?.data?.byteLength) files.push({ name: `${safe}.pdf`, type: 'application/pdf', data: kept.data });
+      else if (kept?.text?.length) files.push({ name: `${safe}.txt`, type: 'text/plain', data: new TextEncoder().encode(`${title}\n${link}\n\n${kept.text.join('\n\n')}`).buffer as ArrayBuffer });
+      // What is being read ends the climb. The page a paper's link was on is not part of the paper, and is not sent.
+      if (!(cur.web && AGENT_SITE.test(cur.web.url))) reading = title;
+    }
+    const here = from?.doc?.title ?? from?.web?.title ?? from?.title ?? '';
+    const attached =
+      files.length > 1
+        ? `The attached files are what I am reading ("${reading}") and the discussion that led here. `
+        : files.length
+          ? `The attached file is what I am reading. `
+          : '';
+    const opening = `${attached}Explain this passage${here ? ` from "${here}"` : ''}: "${quote.replace(/\s+/g, ' ')}"`;
+    return ws.branch(nodeId, messageId, start, end, quote, { color, web: { url: WEB_AGENTS[agent].url }, opening, files });
+  };
   const run = (action: () => Promise<void>) => {
     document.getSelection()?.removeAllRanges();
     target.clear?.();
@@ -234,7 +269,36 @@ export function SelectionPopover() {
       <button className="btn" onMouseDown={hold} onClick={() => run(() => ws.branch(nodeId, messageId, start, end, quote, { color, note: true }))}>
         Note
       </button>
-      {terminal && (
+      <button
+        className="btn primary"
+        title={
+          chat
+            ? `Write this passage into the conversation already open, “${chat.title || 'Conversation'}”, which knows what was sent to it before. Nothing is sent: add your question and press Enter.`
+            : toWeb
+              ? `Open ${WEB_AGENTS[agent].name} beside this and ask it about the passage. Choose the agent in Settings.`
+              : undefined
+        }
+        onMouseDown={hold}
+        onClick={() => run(() => (chat ? toChat(chat, target) : askNew()))}
+      >
+        Ask AI
+      </button>
+      {(chat || terminal) && (
+        <button className="btn more" aria-expanded={more} aria-label="More ways to send this passage" title="More" onMouseDown={hold} onClick={() => setMore(!more)}>
+          ⋯
+        </button>
+      )}
+      {more && chat && (
+        <button
+          className="btn"
+          title={toWeb ? `Open a new ${WEB_AGENTS[agent].name} panel beside this and ask it about the passage, apart from the conversation already open.` : 'Open a new conversation about the passage, apart from the one already open.'}
+          onMouseDown={hold}
+          onClick={() => run(askNew)}
+        >
+          New: Ask AI
+        </button>
+      )}
+      {more && terminal && (
         <button
           className="btn"
           title={`Paste this passage, and where it is from, at the prompt in the terminal “${terminal.title || 'Terminal'}”, for the agent running there. Nothing is entered: add what you want done.`}
@@ -244,53 +308,6 @@ export function SelectionPopover() {
           To terminal
         </button>
       )}
-      {chat && (
-        <button
-          className="btn"
-          title={`Add this passage to the conversation already open, “${chat.title || 'Conversation'}”, which knows what was sent to it before. Nothing is sent: add your question.`}
-          onMouseDown={hold}
-          onClick={() => run(() => toChat(chat, target))}
-        >
-          To chat
-        </button>
-      )}
-      <button
-        className="btn primary"
-        title={toWeb ? `Open ${WEB_AGENTS[agent].name} beside this and ask it about the passage. Choose the agent in Settings.` : undefined}
-        onMouseDown={hold}
-        onClick={() =>
-          run(async () => {
-            // In the desktop app the passage goes to the chosen agent's own page, which is asked about it at once.
-            if (!toWeb) return ws.branch(nodeId, messageId, start, end, quote, { color });
-            // The agent is given everything the passage sits under, whole: the paper or page being read,
-            // and each discussion on the way down to it. Nearest first in the list; at most three.
-            const files: { name: string; type: string; data: ArrayBuffer }[] = [];
-            const from = ws.idx.byId.get(nodeId);
-            let reading = '';
-            for (let cur = from; cur && files.length < 3; cur = cur.parentId ? ws.idx.byId.get(cur.parentId) : undefined) {
-              if (!cur.doc && !cur.web) continue;
-              const title = cur.doc?.title ?? cur.web?.title ?? cur.title ?? 'document';
-              const link = cur.web?.url ?? cur.doc?.url ?? '';
-              const kept = cur.doc?.fingerprint ? await db.files.get(cur.doc.fingerprint) : cur.web?.url ? await db.files.get(`web:${cur.web.url}`) : undefined;
-              const safe = title.replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 60) || 'document';
-              if (kept?.data?.byteLength) files.push({ name: `${safe}.pdf`, type: 'application/pdf', data: kept.data });
-              else if (kept?.text?.length) files.push({ name: `${safe}.txt`, type: 'text/plain', data: new TextEncoder().encode(`${title}\n${link}\n\n${kept.text.join('\n\n')}`).buffer as ArrayBuffer });
-              reading = title;
-            }
-            const here = from?.doc?.title ?? from?.web?.title ?? from?.title ?? '';
-            const attached =
-              files.length > 1
-                ? `The attached files are what I am reading ("${reading}") and the discussion that led here. `
-                : files.length
-                  ? `The attached file is what I am reading. `
-                  : '';
-            const opening = `${attached}Explain this passage${here ? ` from "${here}"` : ''}: "${quote.replace(/\s+/g, ' ')}"`;
-            return ws.branch(nodeId, messageId, start, end, quote, { color, web: { url: WEB_AGENTS[agent].url }, opening, files });
-          })
-        }
-      >
-        Ask AI
-      </button>
     </div>
   );
 }
