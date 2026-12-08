@@ -345,9 +345,22 @@ export function PdfView({ node, zoom, onZoom, onOpen, onHighlight, onHover, mark
         // A page zoomed wider than its panel drifts sideways under two fingers that meant to go
         // down. Held steady, it moves only up and down; sideways it is moved by its scrollbar, or
         // with Shift held. A page that fits is left alone, so that sideways still moves the columns.
-        if (steadyPdf() && !e.shiftKey && e.deltaX !== 0 && scroller.scrollWidth > scroller.clientWidth + 1) {
-          e.preventDefault();
-          scroller.scrollTop += e.deltaY;
+        // Every movement of the scroll is taken over, not only those with a sideways part: the
+        // browser lets a scroll be stopped only at its first movement, so one that began straight
+        // down and then drifted could not be stopped any more.
+        if (steadyPdf() && !e.shiftKey && scroller.scrollWidth > scroller.clientWidth + 1) {
+          if (e.cancelable) {
+            e.preventDefault();
+            const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroller.clientHeight : 1;
+            scroller.scrollTop += e.deltaY * unit;
+          } else {
+            // Already under way and out of reach (begun before the page was zoomed, say): the page
+            // is put back where it was sideways.
+            const left = scroller.scrollLeft;
+            requestAnimationFrame(() => {
+              scroller.scrollLeft = left;
+            });
+          }
         }
         return;
       }
