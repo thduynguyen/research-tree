@@ -561,7 +561,20 @@ export function App() {
             }}
             onDelete={(id) => {
               const s = visible.find((x) => x.id === id);
-              if (s) void putSession({ ...s, deleted: true });
+              if (!s) return;
+              // Deleting the open session is like closing a tab: the one below it in the list is shown,
+              // or the one above when it was the last. The list is the project's, newest first.
+              if (s.id === workspace.session.id) {
+                const live = (projects ?? []).filter((p) => !p.deleted);
+                const home = (x: typeof s) => (live.some((p) => p.id === x.projectId) ? x.projectId : undefined);
+                const list = visible.filter((x) => home(x) === home(s)).sort((a, b) => b.updatedAt - a.updatedAt);
+                const at = list.findIndex((x) => x.id === s.id);
+                const next = list[at + 1] ?? list[at - 1];
+                // The project's last session: an empty one takes its place, so the project stays on screen.
+                if (next) setSessionId(next.id);
+                else void createSession(home(s)).then((made) => setSessionId(made.id));
+              }
+              void putSession({ ...s, deleted: true });
             }}
             onPush={() => void (folder ? commitFolder() : runSync('push'))}
             onSettings={() => setShowSettings(true)}
