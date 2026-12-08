@@ -7,6 +7,7 @@ import { Composer } from './Composer';
 import { LiveTerminal } from './LiveTerminal';
 import { LiveWeb, WEB_AGENTS, isDesktop, saveToRaindrop, startWith, webAgent } from './LiveWeb';
 import { readingFiles } from '../reading';
+import { AGENT_SITE } from '../layout';
 import { hasFolder } from '../folder';
 import { CodeFolder, CodeView } from './CodeView';
 import { WebView } from './WebView';
@@ -323,12 +324,23 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   // An agent opened beside a panel is handed what the panel shows, or is about: the paper or page,
   // and the discussion on the way down to it. Nothing is sent: the files wait in its box, with a
   // line saying what they are, for the reader's question.
-  const openAgent = async (a: { name: string; url: string }) => {
+  // With a request (one of the ready ones in the menu), that is sent at once along with the files.
+  const openAgent = async (a: { name: string; url: string }, request?: string) => {
     setAdding(null);
     const { files, attached } = await readingFiles(ws.idx.byId, nodeId);
     const id = await ws.attach(nodeId, { title: a.name, web: { url: a.url } });
-    if (files.length) startWith(id, attached, files, false);
+    if (request) startWith(id, `${attached}${request}`, files);
+    else if (files.length) startWith(id, attached, files, false);
   };
+  // What this panel holds to read, in a word, for the ready requests: three depths of the same question.
+  const readingAs = node.doc ? 'paper' : node.web && !AGENT_SITE.test(node.web.url) ? 'page' : '';
+  const requests: [string, string][] = readingAs
+    ? [
+        ['Summarize', `Summarize this ${readingAs}.`],
+        ['Explain in detail', `Explain this ${readingAs} in detail.`],
+        ['Explain so I can reimplement it', `Explain this ${readingAs} in enough detail that I could reimplement it myself.`],
+      ]
+    : [];
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   // A link that asked for a new tab: the page, or the paper, opens beside this panel as its branch.
   const openLink = (url: string, isPdf = false) => {
@@ -368,7 +380,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
         // A right-click on a panel's header offers what can be opened beside it; so does its + button.
         onContextMenu={(e) => {
           e.preventDefault();
-          setAdding({ x: Math.min(e.clientX, window.innerWidth - 240), y: Math.min(e.clientY, window.innerHeight - 220) });
+          setAdding({ x: Math.min(e.clientX, window.innerWidth - 240), y: Math.min(e.clientY, window.innerHeight - 380) });
         }}
       >
         {isBranch ? (
@@ -391,7 +403,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
             onClick={() => {
               // Shown under the button, which has just been given the focus by the press.
               const at = (document.activeElement as HTMLElement | null)?.getBoundingClientRect();
-              setAdding(adding || !at ? null : { x: Math.min(at.left, window.innerWidth - 240), y: at.bottom + 4 });
+              setAdding(adding || !at ? null : { x: Math.min(at.left, window.innerWidth - 240), y: Math.min(at.bottom + 4, window.innerHeight - 380) });
             }}
           />
           {node.doc && (
@@ -487,8 +499,19 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
       {adding &&
         float(
           <div className="add-menu" role="menu" aria-label="Open beside this panel" style={{ left: adding.x, top: adding.y }}>
+            {isDesktop && agent in WEB_AGENTS && requests.length > 0 && (
+              <>
+                <div className="add-menu-title">Ask {WEB_AGENTS[agent].name} about this {readingAs}</div>
+                {requests.map(([label, request], i) => (
+                  <button key={label} role="menuitem" autoFocus={i === 0} title={`Opens ${WEB_AGENTS[agent].name} beside this, gives it the ${readingAs}, and asks: “${request}”`} onClick={() => void openAgent(WEB_AGENTS[agent], request)}>
+                    {label}
+                  </button>
+                ))}
+                <div className="add-menu-rule" />
+              </>
+            )}
             <div className="add-menu-title">Open beside this, as its branch</div>
-            <button role="menuitem" autoFocus onClick={() => open({ title: 'New conversation' })}>Conversation</button>
+            <button role="menuitem" autoFocus={!requests.length} onClick={() => open({ title: 'New conversation' })}>Conversation</button>
             {isDesktop &&
               Object.entries(WEB_AGENTS).map(([id, a]) => (
                 <button key={id} role="menuitem" onClick={() => void openAgent(a)}>

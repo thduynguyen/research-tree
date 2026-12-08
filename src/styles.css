@@ -641,3 +641,4 @@ mark[data-kind='ask'] { border-bottom-color: var(--accent); }
 body.resizing-x webview, body.resizing-x iframe, body.resizing-y webview, body.resizing-y iframe { pointer-events: none; }
 .popover.said { display: block; max-width: 320px; padding: 8px 12px; color: var(--ink); font-size: 13px; }
 .popover.select .btn.more { min-width: 0; padding: 0 8px; color: var(--muted); letter-spacing: 1px; }
+.add-menu-rule { height: 1px; margin: 4px 6px; background: var(--line); }
