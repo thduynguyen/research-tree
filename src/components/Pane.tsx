@@ -51,7 +51,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   const locked = ws.view.locked.includes(nodeId);
   const siblings = node.parentId ? ws.idx.childrenOf.get(node.parentId) ?? [] : [];
   const pinFull = !pinned && siblings.filter((n) => ws.view.pinned.includes(n.id)).length >= MAX_PINNED;
-  const home = isSessionRoot ? ws.home : undefined;
+  const home = isSessionRoot && !ws.session.originDismissed ? ws.home : undefined;
 
   const [detached, setDetached] = useState<{ id: string; x: number; y: number } | null>(null);
   // The menu for a link to a paper: where it points, and the link's place in its message.
@@ -534,6 +534,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
             <span className="origin-actions">
               <button className="btn primary" onClick={() => void ws.undoSplit()}>Put it back</button>
               <button className="btn" onClick={() => ws.openSession(home.id, node.parentId!)}>Go to that session</button>
+              <IconButton icon="close" label="Remove this notice for good. The session stays as it is." onClick={() => void putSession({ ...ws.session, originDismissed: true })} />
             </span>
           </div>
         )}

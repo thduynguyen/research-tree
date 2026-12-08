@@ -23,6 +23,8 @@ export interface Session {
   projectId?: string;
   /** Set when this session was made by re-rooting a pane of another session. */
   originSessionId?: string;
+  /** The reader closed the notice saying where this session was moved out of: it is not shown again. */
+  originDismissed?: boolean;
   /**
    * The name of the session's folder inside its project's, when the session was made for a folder
    * that already existed in the workspace. Otherwise the folder is named from the title and id.
