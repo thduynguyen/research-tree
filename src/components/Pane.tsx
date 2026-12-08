@@ -5,7 +5,8 @@ import { kindLabel, pathFrom, preview, summarize } from '../tree';
 import { MAX_PINNED, freshNotes, useWorkspace } from '../workspace';
 import { Composer } from './Composer';
 import { LiveTerminal } from './LiveTerminal';
-import { LiveWeb, WEB_AGENTS, isDesktop, saveToRaindrop, webAgent } from './LiveWeb';
+import { LiveWeb, WEB_AGENTS, isDesktop, saveToRaindrop, startWith, webAgent } from './LiveWeb';
+import { readingFiles } from '../reading';
 import { hasFolder } from '../folder';
 import { CodeFolder, CodeView } from './CodeView';
 import { WebView } from './WebView';
@@ -319,6 +320,15 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
     void ws.attach(nodeId, fields);
   };
   const agent = webAgent();
+  // An agent opened beside a panel is handed what the panel shows, or is about: the paper or page,
+  // and the discussion on the way down to it. Nothing is sent: the files wait in its box, with a
+  // line saying what they are, for the reader's question.
+  const openAgent = async (a: { name: string; url: string }) => {
+    setAdding(null);
+    const { files, attached } = await readingFiles(ws.idx.byId, nodeId);
+    const id = await ws.attach(nodeId, { title: a.name, web: { url: a.url } });
+    if (files.length) startWith(id, attached, files, false);
+  };
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   // A link that asked for a new tab: the page, or the paper, opens beside this panel as its branch.
   const openLink = (url: string, isPdf = false) => {
@@ -481,7 +491,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
             <button role="menuitem" autoFocus onClick={() => open({ title: 'New conversation' })}>Conversation</button>
             {isDesktop &&
               Object.entries(WEB_AGENTS).map(([id, a]) => (
-                <button key={id} role="menuitem" onClick={() => open({ title: a.name, web: { url: a.url } })}>
+                <button key={id} role="menuitem" onClick={() => void openAgent(a)}>
                   {a.name}{id === agent ? ' (your Ask AI agent)' : ''}
                 </button>
               ))}

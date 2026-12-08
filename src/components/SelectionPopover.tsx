@@ -4,7 +4,7 @@ import { AGENT_SITE } from '../layout';
 import { pageOf, type TreeNode } from '../types';
 import { pasteToTerminal } from './LiveTerminal';
 import { useWorkspace } from '../workspace';
-import { db } from '../db';
+import { readingFiles } from '../reading';
 import { WEB_AGENTS, isDesktop, typeInto, webAgent } from './LiveWeb';
 import { addToDraft } from './Composer';
 import { HIGHLIGHT_COLORS } from './PdfView';
@@ -202,30 +202,10 @@ export function SelectionPopover() {
   const askNew = async () => {
     // In the desktop app the passage goes to the chosen agent's own page, which is asked about it at once.
     if (!toWeb) return ws.branch(nodeId, messageId, start, end, quote, { color });
-    // The agent is given what the passage sits under, whole: the paper or page being read, and each
-    // discussion on the way down to it. Nearest first in the list; at most three. Nothing above
-    // what is being read is given.
-    const files: { name: string; type: string; data: ArrayBuffer }[] = [];
+    // The agent is given what the passage sits under, whole: see readingFiles.
     const from = ws.idx.byId.get(nodeId);
-    let reading = '';
-    for (let cur = from; cur && files.length < 3 && !reading; cur = cur.parentId ? ws.idx.byId.get(cur.parentId) : undefined) {
-      if (!cur.doc && !cur.web) continue;
-      const title = cur.doc?.title ?? cur.web?.title ?? cur.title ?? 'document';
-      const link = cur.web?.url ?? cur.doc?.url ?? '';
-      const kept = cur.doc?.fingerprint ? await db.files.get(cur.doc.fingerprint) : cur.web?.url ? await db.files.get(`web:${cur.web.url}`) : undefined;
-      const safe = title.replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 60) || 'document';
-      if (kept?.data?.byteLength) files.push({ name: `${safe}.pdf`, type: 'application/pdf', data: kept.data });
-      else if (kept?.text?.length) files.push({ name: `${safe}.txt`, type: 'text/plain', data: new TextEncoder().encode(`${title}\n${link}\n\n${kept.text.join('\n\n')}`).buffer as ArrayBuffer });
-      // What is being read ends the climb. The page a paper's link was on is not part of the paper, and is not sent.
-      if (!(cur.web && AGENT_SITE.test(cur.web.url))) reading = title;
-    }
+    const { files, attached } = await readingFiles(ws.idx.byId, nodeId);
     const here = from?.doc?.title ?? from?.web?.title ?? from?.title ?? '';
-    const attached =
-      files.length > 1
-        ? `The attached files are what I am reading ("${reading}") and the discussion that led here. `
-        : files.length
-          ? `The attached file is what I am reading. `
-          : '';
     const opening = `${attached}Explain this passage${here ? ` from "${here}"` : ''}: "${quote.replace(/\s+/g, ' ')}"`;
     return ws.branch(nodeId, messageId, start, end, quote, { color, web: { url: WEB_AGENTS[agent].url }, opening, files });
   };

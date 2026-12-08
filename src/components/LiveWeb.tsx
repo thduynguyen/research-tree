@@ -222,10 +222,13 @@ export interface Attachment {
 }
 
 // What a new agent panel starts with, waiting for its page to be up, by panel.
-const opening = new Map<string, { text: string; files: Attachment[] }>();
-/** Notes the message, and the file to go with it, that a new agent panel should send. */
-export function startWith(nodeId: string, text: string, files: Attachment[] = []) {
-  opening.set(nodeId, { text, files });
+const opening = new Map<string, { text: string; files: Attachment[]; send: boolean }>();
+/**
+ * Notes the message, and the file to go with it, that a new agent panel should start with. Sent at
+ * once unless `send` is false: then it is left in the box, with the file, for the reader to add to.
+ */
+export function startWith(nodeId: string, text: string, files: Attachment[] = [], send = true) {
+  opening.set(nodeId, { text, files, send });
 }
 
 const base64 = (data: ArrayBuffer) => {
@@ -511,6 +514,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
               el.focus();
             }
             await el.insertText(begin.text);
+            if (!begin.send) return;
             for (let tries = 0; tries < 12; tries++) {
               await pause(tries ? 2000 : 700);
               if ((await el.executeJavaScript<number>(BOX_LENGTH)) <= 0) return;
