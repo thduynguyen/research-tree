@@ -11,8 +11,6 @@ import { addressOf } from './WebView';
 export const isDesktop = typeof window !== 'undefined' && 'researchTreeDesktop' in window;
 // The desktop app looks like the system it runs on; the styles pick that up from this mark.
 if (isDesktop) document.documentElement.classList.add('desktop');
-// On a Mac the window's own buttons sit in the app's top strip, which leaves room for them.
-if (isDesktop && (window as unknown as { researchTreeDesktop: { mac?: boolean } }).researchTreeDesktop.mac) document.documentElement.classList.add('mac');
 
 /** The part of an embedded browser this panel uses. */
 interface Browser extends HTMLElement {

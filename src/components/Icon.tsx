@@ -38,15 +38,17 @@ export function IconButton({ icon, label, pressed, disabled, danger, onClick }: 
   return (
     <button
       type="button"
-      className={danger ? 'icon-btn danger' : 'icon-btn'}
+      className={`icon-btn${danger ? ' danger' : ''}${icon === 'pin' ? ' pin' : ''}`}
       aria-label={label}
       aria-pressed={pressed}
       title={label}
       disabled={disabled}
       onClick={onClick}
     >
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill={pressed ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill={pressed && icon !== 'pin' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={icon === 'pin' ? 1.2 : 1.5} strokeLinecap="round">
         {paths[icon]}
+        {/* A pin is never filled in: while it holds, a stroke across it says that pressing lets go. */}
+        {icon === 'pin' && pressed && <path d="M3 2.5l10 11" />}
       </svg>
     </button>
   );

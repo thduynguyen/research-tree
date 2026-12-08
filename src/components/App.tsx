@@ -478,6 +478,35 @@ export function App() {
   return (
     <WorkspaceCtx.Provider value={workspace}>
       <div className={pinned ? 'app pinned' : 'app'} style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}>
+        {/* The top strip runs the width of the window, as a browser's does; the window's own buttons sit at its start. */}
+        <header className="topbar">
+          <button className="btn menu" aria-expanded={peek} onClick={() => setPeek((v) => !v)}>
+            Sessions
+          </button>
+          <IconButton
+            icon="back"
+            disabled={!previous}
+            label={previous ? `Back to the previous session: “${previousTitle}”` : 'No previous session'}
+            onClick={goBack}
+          />
+          <IconButton
+            icon="forward"
+            disabled={!next}
+            label={next ? `Forward to the session you came back from: “${nextTitle}”` : 'No session to go forward to'}
+            onClick={goForward}
+          />
+          <nav className="crumbs" aria-label="Chosen line">
+            {workspace.trail.map((n, i) => (
+              <span key={n.id} className="crumb">
+                {i > 0 && <span aria-hidden="true">/</span>}
+                <button className={workspace.focus?.id === n.id ? 'link current' : 'link'} onClick={() => workspace.select(n.id)}>
+                  {i === 0 ? workspace.session.title : `“${n.title}”`}
+                </button>
+              </span>
+            ))}
+          </nav>
+        </header>
+        <div className="shell">
         <div className="sidebar-slot">
           <Sidebar
             pinned={pinned}
@@ -540,35 +569,9 @@ export function App() {
         </div>
         {pinned && <Handle label="Resize sidebar" min={200} max={480} onChange={setSidebarWidth} />}
         <main className="main">
-          <header className="topbar">
-            <button className="btn menu" aria-expanded={peek} onClick={() => setPeek((v) => !v)}>
-              Sessions
-            </button>
-            <IconButton
-              icon="back"
-              disabled={!previous}
-              label={previous ? `Back to the previous session: “${previousTitle}”` : 'No previous session'}
-              onClick={goBack}
-            />
-            <IconButton
-              icon="forward"
-              disabled={!next}
-              label={next ? `Forward to the session you came back from: “${nextTitle}”` : 'No session to go forward to'}
-              onClick={goForward}
-            />
-            <nav className="crumbs" aria-label="Chosen line">
-              {workspace.trail.map((n, i) => (
-                <span key={n.id} className="crumb">
-                  {i > 0 && <span aria-hidden="true">/</span>}
-                  <button className={workspace.focus?.id === n.id ? 'link current' : 'link'} onClick={() => workspace.select(n.id)}>
-                    {i === 0 ? workspace.session.title : `“${n.title}”`}
-                  </button>
-                </span>
-              ))}
-            </nav>
-          </header>
           <Columns />
         </main>
+        </div>
         <SelectionPopover />
         {openingCode && (
           <OpenCode

@@ -110,6 +110,32 @@ interface Props {
   onSettings: () => void;
 }
 
+const glyphs = {
+  page: <path d="M4 2.5h5.5L12 5v8.5H4zM9.5 2.5V5H12M6 8h4M6 10.5h4" strokeLinejoin="round" />,
+  chat: <path d="M2.5 3.5h11v7H8l-3 2.5v-2.5H2.5z" strokeLinejoin="round" />,
+  code: <path d="M6 4.5L2.5 8 6 11.5M10 4.5L13.5 8 10 11.5" strokeLinejoin="round" />,
+  terminal: <path d="M2.5 3h11v10h-11zM5 6.5L7 8 5 9.5M8.5 10h2.5" strokeLinejoin="round" />,
+  globe: <path d="M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2.5 8h11M8 2.5c-3 3-3 8 0 11M8 2.5c3 3 3 8 0 11" />,
+};
+
+/** What a session starts on, at a glance: its site's own icon for a web page, else a sign for its kind. */
+function SessionIcon({ node }: { node?: TreeNode }) {
+  const [failed, setFailed] = useState(false);
+  let site = '';
+  try {
+    if (node?.web?.url) site = new URL(node.web.url).origin;
+  } catch {
+    // No address yet.
+  }
+  if (site.startsWith('http') && !failed) return <img className="session-icon" alt="" src={`${site}/favicon.ico`} onError={() => setFailed(true)} />;
+  const kind = node?.web ? 'globe' : node?.doc ? 'page' : node?.code ? 'code' : node?.terminal !== undefined ? 'terminal' : 'chat';
+  return (
+    <svg className="session-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+      {glyphs[kind]}
+    </svg>
+  );
+}
+
 /**
  * One project at a time: its sessions, each unfolding into its branches. The
  * header names the project and switches between projects. Pinned, the panel
@@ -120,6 +146,7 @@ export function Sidebar(p: Props) {
   const ws = useWorkspace();
   const folds = useFolds();
   const leave = useRef(0);
+  const enter = useRef(0);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   // The session whose title is being typed over, after a double click on it.
@@ -212,6 +239,7 @@ export function Sidebar(p: Props) {
               onClick={() => (current ? ws.select(s.rootNodeId) : ws.openSession(s.id))}
               onDoubleClick={() => setRenaming({ id: s.id, value: s.title })}
             >
+              <SessionIcon node={ws.idx.byId.get(s.rootNodeId)} />
               <span className="name">{s.title}</span>
             </button>
           )}
@@ -298,16 +326,39 @@ export function Sidebar(p: Props) {
       className={`sidebar${shown ? '' : ' rail-only'}${!p.pinned && p.peek ? ' floating' : ''}`}
       onMouseEnter={() => {
         clearTimeout(leave.current);
-        if (!p.pinned) p.onPeek(true);
+        // Not at once: the icons of the folded list can be pressed, or passed over, without it opening.
+        if (!p.pinned && !p.peek) enter.current = window.setTimeout(() => p.onPeek(true), 600);
       }}
       onMouseLeave={() => {
+        clearTimeout(enter.current);
         if (!p.pinned) leave.current = window.setTimeout(() => p.onPeek(false), 250);
       }}
     >
       {!shown && (
-        <button className="rail" aria-label={`Show the sessions of ${projectName}`} onClick={() => p.onPeek(true)}>
-          <span>{projectName}</span>
-        </button>
+        // Folded: one icon for each session, as a browser's folded tabs. The rest of the strip opens the list.
+        <>
+          <div className="rail-head">
+            <IconButton icon="pin" label={`Keep the list of sessions open (${projectName})`} onClick={() => p.onPin(true)} />
+          </div>
+          <nav className="rail-list" aria-label={`Sessions in ${projectName}`}>
+            {sessions.map((s) => (
+              <button
+                key={s.id}
+                className={s.id === ws.session.id ? 'rail-item current' : 'rail-item'}
+                title={s.title}
+                aria-label={s.title}
+                aria-current={s.id === ws.session.id ? 'true' : undefined}
+                onClick={() => (s.id === ws.session.id ? ws.select(s.rootNodeId) : ws.openSession(s.id))}
+              >
+                <SessionIcon node={ws.idx.byId.get(s.rootNodeId)} />
+              </button>
+            ))}
+            <button className="rail-item" title="New session" aria-label="New session" onClick={() => p.onNew(project?.id)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
+            </button>
+          </nav>
+          <button className="rail" aria-label={`Show the sessions of ${projectName}`} onClick={() => p.onPeek(true)} />
+        </>
       )}
       {shown && (
         <>

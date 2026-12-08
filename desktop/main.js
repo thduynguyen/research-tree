@@ -60,7 +60,10 @@ app.whenReady().then(async () => {
     if (win.webContents.getZoomFactor() === 1) win.webContents.setZoomFactor(0.9);
   });
   // In full screen the window's buttons are gone, and the room kept for them is given back.
-  const fullScreen = (on) => win.webContents.executeJavaScript(`document.documentElement.classList.toggle('fullscreen', ${on})`).catch(() => undefined);
+  const mark = (name, on) => win.webContents.executeJavaScript(`document.documentElement.classList.toggle('${name}', ${on})`).catch(() => undefined);
+  const fullScreen = (on) => mark('fullscreen', on);
+  // The interface is told that the window's buttons sit in its top strip, so that it leaves them room.
+  win.webContents.on('did-finish-load', () => mark('inset', process.platform === 'darwin'));
   win.on('enter-full-screen', () => fullScreen(true));
   win.on('leave-full-screen', () => fullScreen(false));
   win.webContents.on('did-finish-load', () => fullScreen(win.isFullScreen()));
