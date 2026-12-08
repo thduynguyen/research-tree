@@ -6,6 +6,7 @@ import { WEB_KEY, type TreeNode } from '../types';
 import type { Mark } from './MessageBody';
 import { FRAME_SELECTION } from './SelectionPopover';
 import { addressOf } from './WebView';
+import { READ_CONVERSATION, keepConversation, type Turn } from '../transcript';
 
 /** Whether the interface runs in the desktop app, where a web panel is a real browser. */
 export const isDesktop = typeof window !== 'undefined' && 'researchTreeDesktop' in window;
@@ -129,9 +130,13 @@ const IN_PAGE = `(() => {
     paint();
   };
   let repaint;
+  // Said once the page has stopped changing for a while: an answer has finished being written.
+  let settle = setTimeout(() => say('settled', {}), 3000);
   new MutationObserver(() => {
     // When the page last changed, so that one still at work (an agent answering) is not put to sleep.
     rt.changed = Date.now();
+    clearTimeout(settle);
+    settle = setTimeout(() => say('settled', {}), 2500);
     clearTimeout(repaint);
     repaint = setTimeout(paint, 400);
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -550,6 +555,21 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
             },
           }),
         );
+      }
+      // An agent's page has gone quiet: its conversation is read and kept in the session, so that
+      // its words are in the workspace and not on the agent's site alone. Only the panel's own
+      // conversation is kept, not one wandered to from it.
+      if (said.kind === 'settled' && AGENT_SITE.test(el.getURL()) && !gone.current) {
+        const id = latest.current.id;
+        const url = el.getURL();
+        void el
+          .executeJavaScript<Turn[] | null>(READ_CONVERSATION)
+          .then((turns) => {
+            if (!turns || el.getURL() !== url) return;
+            const agent = Object.values(WEB_AGENTS).find((a) => new URL(a.url).hostname === new URL(url).hostname)?.name ?? 'Agent';
+            return keepConversation(id, turns, agent);
+          })
+          .catch(() => undefined);
       }
       if (said.kind === 'places') {
         const scale = zoom.current;
