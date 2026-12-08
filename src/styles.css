@@ -62,6 +62,9 @@ h2, h3 { margin: 0; }
 /* Shell */
 .app { display: flex; flex-direction: column; height: 100dvh; }
 .shell { flex: 1; min-height: 0; display: flex; }
+/* A site in a small window dropped from the top strip, as a browser extension's is. Put away, it stays loaded. */
+.site-popup { position: fixed; top: 38px; right: 8px; z-index: 35; width: 440px; max-width: calc(100vw - 16px); height: min(700px, calc(100vh - 52px)); display: flex; overflow: hidden; background: var(--panel); border: 1px solid rgba(22, 24, 29, 0.14); border-radius: var(--round); box-shadow: 0 12px 40px rgba(22, 24, 29, 0.28); }
+.site-popup.away { visibility: hidden; pointer-events: none; }
 /* A narrow panel at the side of the window, beside the columns: the Raindrop collection. */
 .drawer { flex: none; width: 380px; max-width: 45vw; margin: 0 6px 6px 0; animation: none; }
 .drawer .pane-name { padding-left: 2px; }

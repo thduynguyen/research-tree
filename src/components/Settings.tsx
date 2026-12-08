@@ -1,4 +1,5 @@
 import { setTermTheme, termTheme } from './LiveTerminal';
+import { setVaultUrl, vaultUrl } from './SitePopup';
 import { useState } from 'react';
 import { cleanUrl, serverExtras, keyedProviders, providers, type Provider } from '../providers';
 import { updateSettings, useSettings, type GithubConfig } from '../settings';
@@ -200,6 +201,11 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
                 A sleeping panel's page is unloaded to free memory and loads again when the panel is shown. A page that
                 is still changing, such as an agent answering, is left awake.
               </div>
+              <div className="field-row">
+                <label htmlFor="vault-url"><strong>Bitwarden vault address</strong></label>
+                <input id="vault-url" defaultValue={vaultUrl()} spellCheck={false} placeholder="https://vault.bitwarden.com/" onChange={(e) => setVaultUrl(e.target.value)} />
+              </div>
+              <div className="hint">The shield button in the top row opens this vault in a small window. Change it for the EU vault or a server of your own; it takes effect when the app is next reloaded.</div>
               <div className="hint">Applies to every open web panel at once. Cmd and + or - changes only the panel you are in, until its page next loads.</div>
             </div>
           </>

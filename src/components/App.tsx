@@ -11,6 +11,7 @@ import { MAX_PINNED, WorkspaceCtx, freshNotes, choosePath, resolveView, type Vie
 import { Columns } from './Columns';
 import { isDesktop, startWith } from './LiveWeb';
 import { RaindropPanel } from './Raindrop';
+import { SitePopup, vaultUrl } from './SitePopup';
 import { OpenCode } from './OpenCode';
 import { OpenPdf } from './OpenPdf';
 import { Handle } from './Handle';
@@ -84,6 +85,8 @@ export function App() {
   const [future, setFuture] = useState<string[]>([]);
   // Whether the Raindrop collection is open at the side of the window.
   const [raindrop, setRaindrop] = useState(false);
+  // The password vault, in its small window: not loaded until first asked for, then kept, shown or put away.
+  const [vault, setVault] = useState<'unopened' | 'shown' | 'away'>('unopened');
   const [views, setViews] = useState<Record<string, Partial<View>>>(() => loadJson(VIEWS_KEY, {}));
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [picked, setPicked] = useState<{ id: string; n: number; at: number } | null>(null);
@@ -510,6 +513,9 @@ export function App() {
             ))}
           </nav>
           {isDesktop && (
+            <IconButton icon="shield" pressed={vault === 'shown'} label={vault === 'shown' ? 'Bitwarden: put the vault away' : 'Bitwarden: your vault, to look up and copy a password'} onClick={() => setVault(vault === 'shown' ? 'away' : 'shown')} />
+          )}
+          {isDesktop && (
             <IconButton icon="drop" pressed={raindrop} label={raindrop ? 'Close the Raindrop panel' : 'Raindrop: look through your collection and open something from it'} onClick={() => setRaindrop(!raindrop)} />
           )}
         </header>
@@ -594,6 +600,7 @@ export function App() {
           />
         )}
         </div>
+        {vault !== 'unopened' && <SitePopup url={vaultUrl()} label="Bitwarden" shown={vault === 'shown'} toggle='.topbar [aria-label^="Bitwarden"]' onHide={() => setVault('away')} />}
         <SelectionPopover />
         {openingCode && (
           <OpenCode
