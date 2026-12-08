@@ -168,16 +168,15 @@ export function SelectionPopover() {
     if (result === 'refused') setSaid({ text: 'Not sent: the program in that terminal would run each line as a command. Start the agent there first.', x: at.x, y: at.y });
     if (result === 'absent') setSaid({ text: 'Not sent: that terminal is not running. Open its panel and try again.', x: at.x, y: at.y });
   };
-  // The conversation a passage can be added to, in place of opening a new one: the one the passage
-  // is in; else the one open beside what is being read, on the line being looked at; else the newest
-  // one opened from this panel. A conversation is an agent's page or the app's own chat.
+  // The conversation a passage can be added to, in place of opening a new one: the one open in the
+  // next column, as a branch of the panel the passage is in; else the newest one opened from that
+  // panel. A conversation is an agent's page or the app's own chat.
   const talks = (n: TreeNode) => (n.web ? AGENT_SITE.test(n.web.url) : !n.doc && !n.code && n.terminal === undefined && n.note === undefined && !n.deleted);
   const at = ws.trail.findIndex((n) => n.id === target.nodeId);
-  const own = ws.idx.byId.get(target.nodeId);
-  const chat =
-    (own && talks(own) ? own : undefined) ??
-    (at >= 0 ? ws.trail.slice(at + 1).find(talks) : undefined) ??
-    newest((ws.idx.childrenOf.get(target.nodeId) ?? []).filter(talks));
+  // Always a branch of the panel the passage is in, never that panel itself: a passage of a reply
+  // is asked about in the conversation beside it, not in the one it came from.
+  const next = at >= 0 ? ws.trail[at + 1] : undefined;
+  const chat = (next && talks(next) ? next : undefined) ?? newest((ws.idx.childrenOf.get(target.nodeId) ?? []).filter(talks));
   const toChat = async (to: TreeNode, from: Target) => {
     const source = ws.idx.byId.get(from.nodeId);
     const here = source && source.id !== to.id ? source.doc?.title ?? source.web?.title ?? source.title ?? '' : '';

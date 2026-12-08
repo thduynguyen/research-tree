@@ -7,10 +7,12 @@
 //      beside it that is ABOUT it (a conversation, a note, a web agent, a
 //      terminal): the reading keeps the size the reader gave it. Asking about
 //      a passage, or pressing in either panel, never resizes it. Only dragging
-//      the divider does.
+//      the divider does. A conversation with a conversation about it beside
+//      it (a passage of a reply asked about) is the same: the one asked about
+//      is what is being read, and keeps the larger share.
 //
 //   2. Any other pair (a page and the page a link in it led to, a conversation
-//      and its branch): the one being used is the larger. A branch just opened
+//      and a paper opened from it): the one being used is the larger. A branch just opened
 //      counts as the one being used.
 //
 //   3. Dragging the divider always puts it where it is dragged, between 15%
@@ -59,7 +61,8 @@ export function sane(sizes: Partial<Sizes>): Sizes {
 }
 
 /** Whether a pair is a reading with something about it beside it: the kind whose sizes stay put. */
-export const steady = (left: Role, right: Role) => left === 'read' && right === 'side';
+// The left role does not matter: whatever has a conversation about it beside it is what is being read.
+export const steady = (_left: Role, right: Role) => right === 'side';
 
 /**
  * The left column's share of the width for a pair at rest. `inUse` is the

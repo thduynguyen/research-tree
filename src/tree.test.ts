@@ -437,7 +437,7 @@ describe('how two columns share the width', () => {
   });
 
   it('gives the larger share to the one in use in every other pair', () => {
-    for (const [left, right] of [[page, page], [pdf, page], [chat, chat], [chat, pdf], [agent, agent]] as const) {
+    for (const [left, right] of [[page, page], [pdf, page], [chat, pdf], [agent, page]] as const) {
       expect(steady(roleOf(left), roleOf(right))).toBe(false);
       expect(leftShare(roleOf(left), roleOf(right), sizes, null)).toBeCloseTo(1 / 3); // a branch just opened is the larger
       expect(leftShare(roleOf(left), roleOf(right), sizes, 'right')).toBeCloseTo(1 / 3);
@@ -466,9 +466,12 @@ describe('how two columns share the width', () => {
       expect(d.sizes.reading).toBe(DEFAULT_READING);
       expect(leftShare('read', 'read', d.sizes, d.inUse)).toBeCloseTo(at);
     }
-    expect(dragTo(0.95, 'side', 'side', sizes).sizes.small).toBeCloseTo(0.15);
-    expect(dragTo(0.95, 'side', 'side', sizes).inUse).toBe('left');
-    expect(dragTo(0.05, 'side', 'side', sizes).inUse).toBe('right');
+    expect(dragTo(0.95, 'side', 'read', sizes).sizes.small).toBeCloseTo(0.15);
+    expect(dragTo(0.95, 'side', 'read', sizes).inUse).toBe('left');
+    expect(dragTo(0.05, 'side', 'read', sizes).inUse).toBe('right');
+    // A conversation and the conversation about it: the one asked about keeps its size, as a reading does.
+    for (const inUse of [null, 'left', 'right'] as const) expect(leftShare('side', 'side', sizes, inUse)).toBe(DEFAULT_READING);
+    expect(dragTo(0.7, 'side', 'side', sizes).sizes.reading).toBe(0.7);
   });
 
   it('never yields a share outside 15% to 85%, whatever was stored', () => {
