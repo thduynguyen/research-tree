@@ -52,7 +52,28 @@ export function readSelection(doc: Document = document, shift = { x: 0, y: 0 }):
   before.setEnd(range.startContainer, range.startOffset);
   const start = before.toString().length + (raw.length - raw.trimStart().length);
 
-  const rect = range.getBoundingClientRect();
+  // Where the selected text itself is. The selection's own outline is not used: on a PDF page a
+  // selection that ends in the gap after a word can take in the empty block at the foot of the
+  // page (or a far-off piece of text at its very start), and the menu would be put down there.
+  let left = Infinity, right = -Infinity, bottom = -Infinity;
+  const walk = doc.createTreeWalker(range.commonAncestorContainer.nodeType === Node.TEXT_NODE ? range.commonAncestorContainer.parentNode! : range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  const piece = doc.createRange();
+  for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+    if (!range.intersectsNode(text)) continue;
+    const from = text === range.startContainer ? range.startOffset : 0;
+    const to = text === range.endContainer ? range.endOffset : (text.nodeValue ?? '').length;
+    if (to <= from || !(text.nodeValue ?? '').slice(from, to).trim()) continue;
+    piece.setStart(text, from);
+    piece.setEnd(text, to);
+    for (const r of piece.getClientRects()) {
+      if (r.width < 0.5 || r.height < 0.5) continue;
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+      bottom = Math.max(bottom, r.bottom);
+    }
+  }
+  const whole = range.getBoundingClientRect();
+  const rect = bottom > -Infinity ? { left, width: right - left, bottom } : whole;
   return {
     nodeId: body.dataset.nodeId!,
     messageId: body.dataset.msgId!,
