@@ -703,8 +703,16 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
     boxes.set(latest.current.id, async (text) => {
       if (!pageReady.current || !(await el.executeJavaScript<boolean>(FOCUS_END))) return false;
       el.focus();
-      await el.insertText(text);
-      return true;
+      // A box that took focus a moment late is tried once more. Only text that is seen in the box counts as typed.
+      for (let tries = 0; tries < 2; tries++) {
+        const before = await el.executeJavaScript<number>(BOX_LENGTH);
+        await el.insertText(text);
+        await new Promise((done) => setTimeout(done, 250));
+        if ((await el.executeJavaScript<number>(BOX_LENGTH)) > before) return true;
+        await el.executeJavaScript(FOCUS_END);
+        el.focus();
+      }
+      return false;
     });
     const mine = latest.current.id;
     // The app says when a page asked for a new tab, and which page: this panel answers for its own.

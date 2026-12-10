@@ -131,7 +131,27 @@ class FrameView extends HTMLElement {
     return this.number;
   }
   async insertText(text: string) {
-    await this.executeJavaScript(`document.execCommand('insertText', false, ${JSON.stringify(text)})`);
+    // Typed as the keyboard would; an editor that does not take that is handed the text as a paste,
+    // and a plain box that takes neither has it set outright. What counts is that the box holds more after.
+    await this.executeJavaScript(`(() => {
+      const text = ${JSON.stringify(text)};
+      const box = document.activeElement;
+      if (!box || box === document.body) return false;
+      const held = () => (box.value ?? box.innerText ?? '').length;
+      const before = held();
+      document.execCommand('insertText', false, text);
+      if (held() > before) return true;
+      const carried = new DataTransfer();
+      carried.setData('text/plain', text);
+      box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true, cancelable: true }));
+      if (held() > before) return true;
+      if (box.tagName === 'TEXTAREA' || box.tagName === 'INPUT') {
+        const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), 'value').set;
+        set.call(box, box.value + text);
+        box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+      } else box.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: text }));
+      return held() > before;
+    })()`);
   }
   insertCSS(css: string) {
     return this.executeJavaScript<string>(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.documentElement.append(s); return 'rt'; })()`);
