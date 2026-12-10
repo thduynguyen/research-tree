@@ -216,8 +216,22 @@ const BUSY_FOR = 2 * 60 * 1000;
 const AGENT_KEY = 'rt.webAgent';
 /** The agent a selection is taken to: one of the web agents, or 'chat' for the app's own chat panel. */
 export const webAgent = () => {
-  const saved = localStorage.getItem(AGENT_KEY) ?? 'claude';
-  return saved in WEB_AGENTS || saved === 'chat' ? saved : 'claude';
+  const saved = localStorage.getItem(AGENT_KEY) ?? 'copilot';
+  return saved in WEB_AGENTS || saved === 'chat' ? saved : 'copilot';
+};
+/** Which agent a page is, by its address: a question asked from an agent's page goes to the same agent. */
+export const agentOf = (url: string | undefined): string | undefined => {
+  let host = '';
+  try {
+    host = new URL(url ?? '').host;
+  } catch {
+    return undefined;
+  }
+  if (/(^|\.)claude\.ai$/.test(host)) return 'claude';
+  if (/(^|\.)(chatgpt\.com|openai\.com)$/.test(host)) return 'chatgpt';
+  if (/(^|\.)gemini\.google\.com$/.test(host)) return 'gemini';
+  if (/copilot\.|(^|\.)m365\.cloud\.microsoft$/.test(host)) return 'copilot';
+  return undefined;
 };
 export const setWebAgent = (id: string) => localStorage.setItem(AGENT_KEY, id);
 

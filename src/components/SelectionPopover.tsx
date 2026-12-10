@@ -4,7 +4,7 @@ import { AGENT_SITE } from '../layout';
 import { pageOf, type TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
 import { readingFiles } from '../reading';
-import { WEB_AGENTS, isDesktop, typeInto, webAgent, typeFailure } from './LiveWeb';
+import { WEB_AGENTS, isDesktop, typeInto, webAgent, typeFailure, agentOf } from './LiveWeb';
 import { addToDraft } from './Composer';
 import { HIGHLIGHT_COLORS } from './PdfView';
 
@@ -164,9 +164,12 @@ export function SelectionPopover() {
   // A new panel asked about the passage at once: the chosen agent's own page in the desktop app, else the app's own chat.
   const askNew = async () => {
     // In the desktop app the passage goes to the chosen agent's own page, which is asked about it at once.
-    if (!toWeb) return ws.branch(nodeId, messageId, start, end, quote, { color });
-    // The agent is given what the passage sits under, whole: see readingFiles.
+    // A passage in an agent's own page is asked about by that same agent, whichever is the chosen one.
     const from = ws.idx.byId.get(nodeId);
+    const same = isDesktop ? agentOf(from?.web?.url) : undefined;
+    if (!toWeb && !same) return ws.branch(nodeId, messageId, start, end, quote, { color });
+    const agent = same ?? webAgent();
+    // The agent is given what the passage sits under, whole: see readingFiles.
     const { files, attached } = await readingFiles(ws.idx.byId, nodeId);
     const here = from?.doc?.title ?? from?.web?.title ?? from?.title ?? '';
     const opening = `${attached}Explain this passage${here ? ` from "${here}"` : ''}: "${quote.replace(/\s+/g, ' ')}"`;
