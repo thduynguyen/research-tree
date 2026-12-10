@@ -4,7 +4,7 @@ import { setSteadyPdf, steadyPdf } from './PdfView';
 import { useState } from 'react';
 import { cleanUrl, serverExtras, keyedProviders, providers, type Provider } from '../providers';
 import { updateSettings, useSettings, type GithubConfig } from '../settings';
-import { WEB_AGENTS, isDesktop, setWebAgent, setWebSleep, setWebZoom, webAgent, webSleep, webZoom } from './LiveWeb';
+import { WEB_AGENTS, isDesktop, setWebAgent, setWebSleep, setWebZoom, webAgent, webSleep, webZoom, layoutReport } from './LiveWeb';
 
 function ProviderCard({ provider }: { provider: Provider }) {
   const settings = useSettings();
@@ -176,6 +176,23 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
               Sign in to the agent once, in any web panel. The app's own chat panel keeps its answers in the session.
             </p>
             <div className="card-static">
+              <div className="field-row">
+                <label><strong>Troubleshooting</strong></label>
+                <button
+                  type="button"
+                  className="btn"
+                  title="Copies how the open agent pages are laid out (element names and sizes, none of their text), to paste to whoever is fixing the app"
+                  onClick={(e) => {
+                    const button = e.currentTarget;
+                    void layoutReport().then((report) => navigator.clipboard.writeText(report)).then(
+                      () => (button.textContent = 'Copied'),
+                      () => (button.textContent = 'Could not copy'),
+                    );
+                  }}
+                >
+                  Copy layout report of open agent panels
+                </button>
+              </div>
               <div className="field-row">
                 <label htmlFor="web-agent"><strong>Ask AI goes to</strong></label>
                 <select id="web-agent" defaultValue={webAgent()} onChange={(e) => setWebAgent(e.target.value)}>

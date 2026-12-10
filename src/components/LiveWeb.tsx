@@ -378,6 +378,40 @@ const FOCUS_END = `(() => {
 
 // The agent panels now showing a page, by panel: each can be handed text for its message box.
 const boxes = new Map<string, (text: string) => Promise<boolean>>();
+// The agent panels now showing a page, by panel: each can describe how its page is laid out.
+const layouts = new Map<string, () => Promise<unknown>>();
+/**
+ * How an agent's page is built down its left side and around its message box: element names,
+ * sizes and counts only, never what is written in the page. For putting right what the app does
+ * to a page that only its reader can see signed in.
+ */
+const LAYOUT = `(() => {
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\\s+/).slice(0, 4).join('.') : '').slice(0, 90);
+  const shape = (el, depth) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return { el: name(el), depth, role: el.getAttribute('role'), test: el.getAttribute('data-testid'), x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height), position: style.position, display: style.display, buttons: el.querySelectorAll('button, a[href], [role="button"]').length, shadow: !!el.shadowRoot };
+  };
+  const left = [];
+  const walk = (root, depth) => {
+    for (const el of root.children) {
+      if (left.length >= 60 || ['SCRIPT', 'STYLE', 'LINK'].includes(el.tagName)) continue;
+      const box = el.getBoundingClientRect();
+      if (box.width && box.left <= 8 && box.height >= innerHeight * 0.4) left.push(shape(el, depth));
+      if (box.width && box.left <= 120) walk(el, depth + 1);
+      if (el.shadowRoot) walk(el.shadowRoot, depth + 1);
+    }
+  };
+  if (document.body) walk(document.body, 0);
+  const editors = [...document.querySelectorAll('[contenteditable], textarea')].slice(0, 6).map((el) => shape(el, -1));
+  return { host: location.host, path: location.pathname.split('/').slice(0, 2).join('/'), view: [innerWidth, innerHeight], frames: document.querySelectorAll('iframe').length, tucked: !!document.querySelector('[data-rt-rail]'), left, editors };
+})()`;
+/** A report of how each agent's page now open is laid out, as text to hand on. */
+export async function layoutReport(): Promise<string> {
+  const said: unknown[] = [];
+  for (const describe of layouts.values()) said.push(await describe().catch((e) => ({ failed: String(e) })));
+  return JSON.stringify(said);
+}
 /** Why the last passage could not be typed into a panel's page, in a few words, with the page's address: said to the reader. */
 export let typeFailure = '';
 /**
@@ -785,8 +819,10 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
     el.addEventListener('did-navigate', moved);
     el.addEventListener('did-navigate-in-page', moved);
     el.addEventListener('page-title-updated', named);
+    layouts.set(mine, () => (AGENT_SITE.test(el.getURL()) ? el.executeJavaScript(LAYOUT) : Promise.resolve({ page: 'not an agent' })));
     return () => {
       boxes.delete(mine);
+      layouts.delete(mine);
       window.removeEventListener('rt-open-link', linked);
       el.removeEventListener('did-stop-loading', settled);
       el.removeEventListener('did-navigate', resize);
