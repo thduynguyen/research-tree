@@ -1,4 +1,6 @@
 import { TUCK_RAIL } from '../rail';
+import { PAGE_ICON, noteSiteIcon } from '../tabIcon';
+import { tabbed } from '../tabs';
 import { createElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db, putNode, putSession } from '../db';
@@ -614,6 +616,12 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
       // Sites are laid out for a full window; in a panel they read better smaller. The size is the user's to set.
       zoom.current = webZoom();
       el.setZoomFactor(zoom.current);
+      // The icon the page names for itself: the tab of a session that reads this site carries it.
+      if (tabbed)
+        void el
+          .executeJavaScript(PAGE_ICON)
+          .then((icon) => noteSiteIcon(el.getURL(), icon))
+          .catch(() => undefined);
       if (AGENT_SITE.test(el.getURL())) {
         void el.executeJavaScript(FOLD_LIST).catch(() => undefined);
         void el.insertCSS(AGENT_LOOK).catch(() => undefined);

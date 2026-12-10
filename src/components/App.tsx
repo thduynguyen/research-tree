@@ -1,3 +1,4 @@
+import { setTabIcon } from '../tabIcon';
 import { fileThisTab, lastOpenIn, openSessionTab, sessionInAddress, tabbed, watchGroup } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -119,6 +120,16 @@ export function App() {
   useEffect(() => {
     if (tabbed) document.title = atHome || !session ? 'Research Tree' : session.title;
   }, [atHome, session?.title]);
+  // And its picture in the browser's list of tabs: the icon of the site its first panel reads, with the app's mark.
+  const rootNode = session && idx.byId.get(session.rootNodeId);
+  const reading = rootNode?.web?.url || rootNode?.doc?.url;
+  useEffect(() => {
+    if (!tabbed || !sessions || !nodes) return;
+    const set = () => void setTabIcon(atHome || !session ? null : { title: session.title, reading });
+    set();
+    window.addEventListener('rt-site-icon', set);
+    return () => window.removeEventListener('rt-site-icon', set);
+  }, [atHome, session?.title, reading, !sessions || !nodes]);
   // The tab sits in the group of tabs named after its session's project.
   useEffect(() => {
     if (tabbed && !atHome && projectName) void fileThisTab(projectName);
