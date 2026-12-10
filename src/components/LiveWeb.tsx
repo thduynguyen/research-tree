@@ -244,17 +244,53 @@ const base64 = (data: ArrayBuffer) => {
   for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(out);
 };
-/** Hands the page's message box files, the way pasting them does. Says whether the page took the paste. */
-const pasteFiles = (files: Attachment[]) => `(() => {
-  const carried = new DataTransfer();
+/**
+ * Hands the page's message box files, and waits to see them taken: the page shows a file's name
+ * once it has it. Pasting is tried first; then the page's own file chooser is given them; then they
+ * are dropped on the box. Resolves to how they were taken, or 'none' when the page shows none of them.
+ */
+const attachFiles = (files: Attachment[]) => `(async () => {
+  const made = [];
   for (const [name, type, data] of ${JSON.stringify(files.map((f) => [f.name, f.type, base64(f.data)]))}) {
     const raw = atob(data);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    carried.items.add(new File([bytes], name, { type }));
+    made.push(new File([bytes], name, { type }));
   }
-  const box = document.activeElement || document.body;
-  return !box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true, cancelable: true }));
+  const carry = () => {
+    const carried = new DataTransfer();
+    for (const file of made) carried.items.add(file);
+    return carried;
+  };
+  // A page shows the name of a file it has taken, often cut short: the start of the name is looked for.
+  const stems = made.map((f) => f.name.replace(/\.[a-z]+$/, '').slice(0, 14).toLowerCase());
+  const shown = () => {
+    const said = (document.body.innerText + ' ' + [...document.querySelectorAll('[title], [aria-label], img[alt]')].map((el) => (el.getAttribute('title') || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('alt') || '')).join(' ')).toLowerCase();
+    return stems.some((stem) => said.includes(stem));
+  };
+  const wait = async (ms) => {
+    for (let waited = 0; waited < ms; waited += 250) {
+      if (shown()) return true;
+      await new Promise((done) => setTimeout(done, 250));
+    }
+    return shown();
+  };
+  const box = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
+  box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carry(), bubbles: true, cancelable: true }));
+  if (await wait(4000)) return 'pasted';
+  for (const input of [...document.querySelectorAll('input[type="file"]')].slice(0, 2)) {
+    try {
+      input.files = carry().files;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch {
+      continue;
+    }
+    if (await wait(4000)) return 'chosen';
+  }
+  for (const type of ['dragenter', 'dragover', 'drop']) box.dispatchEvent(new DragEvent(type, { dataTransfer: carry(), bubbles: true, cancelable: true }));
+  if (await wait(4000)) return 'dropped';
+  return 'none';
 })()`;
 /** How much is written in the page's message box. */
 const BOX_LENGTH = `(() => {
@@ -431,6 +467,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
     else setFirst((was) => latest.current.web?.url || was);
   }, [asleep]);
   const [away, setAway] = useState(false);
+  // Files that could not be handed to an agent's page, by name: said above the page until dismissed.
+  const [unattached, setUnattached] = useState('');
   // Where the passages of this page's branches are, so that the lines to their panels have somewhere to start.
   const [places, setPlaces] = useState<{ id: string; x: number; y: number; w: number; h: number }[]>([]);
   const zoom = useRef(1);
@@ -523,13 +561,18 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
               if (tries === 23) return;
             }
             el.focus();
+            let attached = true;
             if (begin.files.length) {
-              await el.executeJavaScript(pasteFiles(begin.files));
-              await pause(2500);
-              await el.executeJavaScript(FOCUS_BOX);
+              // A page that does not answer in time has not taken the file either.
+              attached = (await el.executeJavaScript<string>(attachFiles(begin.files)).catch(() => 'none')) !== 'none';
+              await pause(800);
+              await el.executeJavaScript(FOCUS_BOX).catch(() => false);
               el.focus();
             }
-            await el.insertText(begin.text);
+            await el.insertText(begin.text).catch(() => undefined);
+            // Without what is being read the question would be asked about nothing: it is left in
+            // the box, unsent, and the reader is told.
+            if (!attached) return setUnattached(begin.files.map((f) => f.name).join(', '));
             if (!begin.send) return;
             for (let tries = 0; tries < 12; tries++) {
               await pause(tries ? 2000 : 700);
@@ -732,6 +775,12 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
         <div className="live-web-away" role="status">
           This panel's highlights are on another page.
           <button type="button" className="btn" onClick={() => void view.current?.loadURL(latest.current.web?.url ?? '')}>Back to that page</button>
+        </div>
+      )}
+      {unattached && (
+        <div className="live-web-away" role="status">
+          This page did not take the file ({unattached}), so nothing was sent. Attach it yourself, then send your question.
+          <button type="button" className="btn" onClick={() => setUnattached('')}>Dismiss</button>
         </div>
       )}
       {begun && asleep ? (

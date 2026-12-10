@@ -124,7 +124,7 @@ class FrameView extends HTMLElement {
       to.postMessage({ rtAsk: { id, code } }, '*');
       window.setTimeout(() => {
         if (this.asks.delete(id)) fail(new Error('The page did not answer.'));
-      }, 20000);
+      }, 45000);
     });
   }
   getWebContentsId() {
