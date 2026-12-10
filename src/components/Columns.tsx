@@ -325,40 +325,60 @@ function Strip({ depths, keyOf, render, sizes: given, onSizes, roleAt }: StripPr
     const el = scroller.current;
     if (!el || !width) return;
     const offset = el.scrollLeft;
-    // Fractional index of the focused column: column `focus - 1` is the parent.
-    const focus = single ? offset / step : 1 + offset / step;
-    let x = 0;
-    for (let i = 0; i < count; i++) {
-      const cell = cells.current[i];
-      if (!cell) continue;
-      const grown = Math.min(1, Math.max(0, i - focus + 1));
-      const w = alone ? width * alone : single ? width : width * (share + (1 - 2 * share) * grown);
-      const left = x - offset;
+    const lead = Math.round(offset / step);
+    const first = cells.current[lead];
+    const second = cells.current[lead + 1];
+    const resting = !single && !!first && !!second && Math.abs(offset - lead * step) < 2;
+    // The pair on screen changes only once the view has come to rest on it: until then the pair
+    // being left keeps the sizes it had, so that nothing jumps part of the way through a swipe.
+    if (resting && lead !== shownLead.current) {
+      shownLead.current = lead;
+      active.current = null;
+    }
+    // The left column's share for the pair that starts at a column, at rest (layout.ts).
+    const restOf = (at: number) => {
+      if (at < 0 || at > count - 2) return share;
+      const inUse = at !== shownLead.current ? null : active.current === at ? 'left' : active.current === at + 1 ? 'right' : null;
+      return leftShare(roleAt(at), roleAt(at + 1), sizes, inUse);
+    };
+    const place = (cell: HTMLDivElement, left: number, w: number) => {
       cell.style.width = `${w}px`;
       cell.style.transform = `translateX(${left}px)`;
       // Parked columns stay mounted (their scroll positions survive) but out of sight.
       cell.style.visibility = left < width - 1 && left + w > 1 ? 'visible' : 'hidden';
-      x += w;
+    };
+    if (single) {
+      let x = 0;
+      for (let i = 0; i < count; i++) {
+        const cell = cells.current[i];
+        const w = alone ? width * alone : width;
+        if (cell) place(cell, x - offset, w);
+        x += w;
+      }
+    } else {
+      // Between two pairs every column goes straight from the size it has in the one to the size
+      // it has in the other: the left one slides out as it is, the middle one goes from its size
+      // as the right of the first pair to its size as the left of the second, and the next comes
+      // in at the size it will have.
+      const at = Math.min(Math.max(offset / step, 0), Math.max(0, count - 2));
+      const from = Math.min(Math.floor(at), Math.max(0, count - 2));
+      const t = at - from;
+      const w0 = width * restOf(from);
+      const w1 = width * ((1 - restOf(from)) * (1 - t) + restOf(from + 1) * t);
+      const w2 = width * (1 - restOf(from + 1));
+      for (let i = 0; i < count; i++) {
+        const cell = cells.current[i];
+        if (!cell) continue;
+        if (i < from) place(cell, -width, width * share);
+        else if (i === from) place(cell, -t * w0, w0);
+        else if (i === from + 1) place(cell, (1 - t) * w0, w1);
+        else if (i === from + 2) place(cell, (1 - t) * w0 + w1, w2);
+        else place(cell, width, width * share);
+      }
     }
-    // At rest, the two columns on screen take the sizes the rule gives this pair (layout.ts).
-    const lead = Math.round(offset / step);
-    if (lead !== shownLead.current) {
-      shownLead.current = lead;
-      active.current = null;
-    }
-    const first = cells.current[lead];
-    const second = cells.current[lead + 1];
-    const resting = !single && !!first && !!second && Math.abs(offset - lead * step) < 2;
-    const inUse = active.current === lead ? 'left' : active.current === lead + 1 ? 'right' : null;
-    const want = resting ? leftShare(roleAt(lead), roleAt(lead + 1), sizes, inUse) : share;
+    const want = resting ? restOf(lead) : share;
     setDivider((was) => (Math.abs(was - want) < 0.0005 ? was : want));
     if (resting && lead === 0) setBeside((was) => (was !== null && Math.abs(was - want) < 0.0005 ? was : want));
-    if (resting && first && second && Math.abs(want - share) > 0.0005) {
-      first.style.width = `${width * want}px`;
-      first.style.transform = 'translateX(0px)';
-      second.style.width = `${width * (1 - want)}px`;
-      second.style.transform = `translateX(${width * want}px)`;
-    }
     const left = offset > 4;
     const right = offset < (stops - 1) * step - 4;
     setMore((cur) => (cur.left === left && cur.right === right ? cur : { left, right }));
