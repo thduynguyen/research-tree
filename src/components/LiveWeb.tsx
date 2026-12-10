@@ -363,6 +363,8 @@ const FOCUS_END = `(() => {
 
 // The agent panels now showing a page, by panel: each can be handed text for its message box.
 const boxes = new Map<string, (text: string) => Promise<boolean>>();
+/** Why the last passage could not be typed into a panel's page, in a few words, with the page's address: said to the reader. */
+export let typeFailure = '';
 /**
  * Types text into the message box of an agent's page already open in a panel, after what is there,
  * without sending it. 'absent' when the panel has no page up (asleep, or still loading), 'nobox'
@@ -373,7 +375,8 @@ export async function typeInto(nodeId: string, text: string): Promise<'typed' | 
   if (!type) return 'absent';
   try {
     return (await type(text)) ? 'typed' : 'nobox';
-  } catch {
+  } catch (e) {
+    typeFailure = `the page would not run the app's step (${String(e instanceof Error ? e.message : e).slice(0, 120)})`;
     return 'absent';
   }
 }
@@ -721,7 +724,18 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
       }
     };
     boxes.set(latest.current.id, async (text) => {
-      if (!pageReady.current || !(await el.executeJavaScript<boolean>(FOCUS_END))) return false;
+      const where = (() => {
+        try {
+          return new URL(el.getURL()).host;
+        } catch {
+          return 'no page';
+        }
+      })();
+      typeFailure = `the page was not ready (${where})`;
+      if (!pageReady.current) return false;
+      typeFailure = `no message box was found (${where})`;
+      if (!(await el.executeJavaScript<boolean>(FOCUS_END))) return false;
+      typeFailure = `the message box did not take the text (${where})`;
       el.focus();
       // A box that took focus a moment late is tried once more. Only text that is seen in the box counts as typed.
       for (let tries = 0; tries < 2; tries++) {

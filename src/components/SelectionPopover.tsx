@@ -4,7 +4,7 @@ import { AGENT_SITE } from '../layout';
 import { pageOf, type TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
 import { readingFiles } from '../reading';
-import { WEB_AGENTS, isDesktop, typeInto, webAgent } from './LiveWeb';
+import { WEB_AGENTS, isDesktop, typeInto, webAgent, typeFailure } from './LiveWeb';
 import { addToDraft } from './Composer';
 import { HIGHLIGHT_COLORS } from './PdfView';
 
@@ -107,7 +107,7 @@ export function SelectionPopover() {
   useEffect(() => setMore(false), [picked]);
   useEffect(() => {
     if (!said) return;
-    const timer = window.setTimeout(() => setSaid(null), 5000);
+    const timer = window.setTimeout(() => setSaid(null), 12000);
     return () => clearTimeout(timer);
   }, [said]);
 
@@ -158,7 +158,7 @@ export function SelectionPopover() {
     }
     if (result !== 'typed') {
       void navigator.clipboard?.writeText(text).catch(() => undefined);
-      setSaid({ text: 'That conversation could not be written in. The passage is copied: paste it there.', x: from.x, y: from.y });
+      setSaid({ text: `That conversation could not be written in${web && typeFailure ? `: ${typeFailure}` : ''}. The passage is copied: paste it there.`, x: from.x, y: from.y });
     }
   };
   // A new panel asked about the passage at once: the chosen agent's own page in the desktop app, else the app's own chat.
