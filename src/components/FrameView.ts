@@ -133,25 +133,34 @@ class FrameView extends HTMLElement {
   async insertText(text: string) {
     // Typed as the keyboard would; an editor that does not take that is handed the text as a paste,
     // and a plain box that takes neither has it set outright. What counts is that the box holds more after.
-    await this.executeJavaScript(`(() => {
+    await this.executeJavaScript(`(async () => {
       const text = ${JSON.stringify(text)};
       let box = document.activeElement;
       while (box && box.shadowRoot && box.shadowRoot.activeElement) box = box.shadowRoot.activeElement;
       if (!box || box === document.body) return false;
       const held = () => (box.value ?? box.innerText ?? '').length;
       const before = held();
+      // Some editors show what they were given a moment later: each way is given that moment
+      // before the next is tried, or the text would be entered more than once.
+      const took = async () => {
+        for (let waited = 0; waited < 600; waited += 50) {
+          if (held() > before) return true;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        return held() > before;
+      };
       document.execCommand('insertText', false, text);
-      if (held() > before) return true;
+      if (await took()) return true;
       const carried = new DataTransfer();
       carried.setData('text/plain', text);
       box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carried, bubbles: true, cancelable: true }));
-      if (held() > before) return true;
+      if (await took()) return true;
       if (box.tagName === 'TEXTAREA' || box.tagName === 'INPUT') {
         const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), 'value').set;
         set.call(box, box.value + text);
         box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
       } else box.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: text }));
-      return held() > before;
+      return took();
     })()`);
   }
   insertCSS(css: string) {
