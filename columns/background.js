@@ -46,9 +46,31 @@ chrome.tabs.onRemoved.addListener(() => void allow());
 chrome.runtime.onStartup.addListener(() => void allow());
 chrome.runtime.onInstalled.addListener(() => void allow());
 
+// A link in a panel can be opened in the next column from the menu a right click brings up. The
+// item is in that menu only while the app's tab is the one being used: nowhere else does it mean anything.
+const BESIDE = 'open-beside';
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: BESIDE, title: 'Open in the next column', contexts: ['link'], visible: false }));
+});
+async function offer() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  chrome.contextMenus.update(BESIDE, { visible: !!tab && isApp(tab) }, () => void chrome.runtime.lastError);
+}
+chrome.tabs.onActivated.addListener(() => void offer());
+chrome.windows.onFocusChanged.addListener(() => void offer());
+chrome.tabs.onUpdated.addListener((_id, change) => {
+  if (change.url || change.status === 'complete') void offer();
+});
+chrome.runtime.onStartup.addListener(() => void offer());
+chrome.contextMenus.onClicked.addListener((info) => {
+  // The app's page knows which of its panels the link was pressed in: it is told the link.
+  if (info.menuItemId === BESIDE && info.linkUrl) chrome.runtime.sendMessage({ openBeside: info.linkUrl }).catch(() => undefined);
+});
+
 chrome.runtime.onMessage.addListener((message, from, reply) => {
   // The app asks before it opens its first panel, so that the allowance is in place by then.
   if (message === 'allow') {
+    void offer();
     void allow().then(() => reply(true));
     return true;
   }

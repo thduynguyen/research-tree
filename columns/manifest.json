@@ -16,6 +16,7 @@
   },
   "permissions": [
     "declarativeNetRequest",
+    "contextMenus",
     "tabs"
   ],
   "host_permissions": [

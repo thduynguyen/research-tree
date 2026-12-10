@@ -57,6 +57,17 @@
   window.addEventListener('focus', () => tell({ event: 'focus' }));
   window.addEventListener('pointerdown', () => tell({ event: 'focus' }), true);
 
+  // A link pressed with the right button: the app is told which, so that the menu's "Open in the
+  // next column" opens it beside the panel it was pressed in.
+  window.addEventListener(
+    'contextmenu',
+    (e) => {
+      const link = e.target && e.target.closest && e.target.closest('a[href]');
+      if (link && /^https?:/.test(link.href)) tell({ event: 'context-link', url: link.href });
+    },
+    true,
+  );
+
   // A link that asks for a new tab opens beside its page, as a column.
   window.addEventListener(
     'click',

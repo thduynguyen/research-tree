@@ -18,6 +18,9 @@ interface Said {
 
 let made = 0;
 
+// The panel a link was last pressed in with the right button, and when.
+let pressed: { from: number; at: number } | null = null;
+
 class FrameView extends HTMLElement {
   private frame: HTMLIFrameElement | null = null;
   private url = '';
@@ -78,6 +81,7 @@ class FrameView extends HTMLElement {
       this.url = said.url ?? this.url;
     }
     if (said.event === 'page-title-updated') this.name = said.title ?? '';
+    if (said.event === 'context-link') return void (pressed = { from: this.number, at: Date.now() });
     if (said.event === 'open-link') return void window.dispatchEvent(new CustomEvent('rt-open-link', { detail: { from: this.number, url: said.url } }));
     if (said.event) this.say(said.event, { title: said.title, message: said.message, url: said.url });
   };
@@ -189,6 +193,7 @@ export const VIEW_TAG = isExtension ? 'rt-view' : 'webview';
 
 interface Runtime {
   sendMessage(message: unknown): Promise<unknown>;
+  onMessage?: { addListener(heard: (message: unknown) => void): void };
 }
 const runtime = (globalThis as { chrome?: { runtime?: Runtime } }).chrome?.runtime;
 
@@ -197,4 +202,11 @@ if (isExtension && typeof customElements !== 'undefined') {
   document.documentElement.classList.add('in-browser');
   // Panels may be shown once the extension has allowed them in this tab.
   void runtime?.sendMessage('allow').catch(() => undefined);
+  // "Open in the next column", chosen from the menu a right click on a link brings up: the link
+  // opens beside the panel it was pressed in.
+  runtime?.onMessage?.addListener((message) => {
+    const url = (message as { openBeside?: string } | null)?.openBeside;
+    if (!url || !pressed || Date.now() - pressed.at > 5 * 60_000) return;
+    window.dispatchEvent(new CustomEvent('rt-open-link', { detail: { from: pressed.from, url } }));
+  });
 }
