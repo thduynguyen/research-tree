@@ -138,10 +138,22 @@ export function App() {
   useEffect(() => saveLocal(PIN_KEY, pinned), [pinned]);
   useEffect(() => saveLocal(SIDEBAR_KEY, sidebarWidth), [sidebarWidth]);
 
-  const runSync = useCallback(async (kind: 'pull' | 'push') => {
+  // One at a time: a push asked for while another is under way waits for it.
+  const syncing = useRef<Promise<void>>(Promise.resolve());
+  // Counts pushes that have ended, and remembers whether the last one failed: the push that is
+  // made by itself (below) looks again after each.
+  const [pushes, setPushes] = useState({ ended: 0, failed: false });
+  const runSync = useCallback((kind: 'pull' | 'push') => {
+    const next = syncing.current.then(() => syncNow(kind));
+    syncing.current = next;
+    return next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const syncNow = async (kind: 'pull' | 'push') => {
     const cfg = getSettings().github;
     if (!cfg) return;
     setSyncStatus(kind === 'push' ? 'Pushing…' : 'Pulling…');
+    let failed = false;
     try {
       if (kind === 'push') {
         await push(cfg);
@@ -151,9 +163,11 @@ export function App() {
         setSyncStatus(found ? `Pulled from ${cfg.repo}` : `Nothing in ${cfg.repo} yet`);
       }
     } catch (e) {
-      setSyncStatus(`Sync failed: ${e instanceof Error ? e.message : String(e)}`);
+      failed = true;
+      setSyncStatus(kind === 'push' ? `Not pushed: ${e instanceof Error ? e.message : String(e)} Your work is still on this device${getSettings().custom?.folder ? '' : '; it will be tried again in a few minutes'}.` : `Not pulled: ${e instanceof Error ? e.message : String(e)}`);
     }
-  }, []);
+    if (kind === 'push') setPushes((was) => ({ ended: was.ended + 1, failed }));
+  };
 
   // Served by a local server that pairs with the app: connect to it, once, with nothing to type.
   useEffect(() => {
@@ -199,6 +213,26 @@ export function App() {
   useEffect(() => {
     void runSync('pull');
   }, [runSync]);
+
+  // With git sync set up and no folder on this computer, work is pushed by itself: two minutes
+  // after a change (five after a push that failed), and at once when the app is left or closed,
+  // since until then it is kept only in this browser.
+  const autoPush = !folder && !!settings.github;
+  useEffect(() => {
+    if (!autoPush || !dirty) return;
+    const timer = window.setTimeout(() => void runSync('push'), pushes.failed ? 5 * 60_000 : 2 * 60_000);
+    return () => window.clearTimeout(timer);
+  }, [autoPush, dirty, pushes, runSync]);
+  const dirtyNow = useRef(dirty);
+  dirtyNow.current = dirty;
+  useEffect(() => {
+    if (!autoPush) return;
+    const left = () => {
+      if (document.visibilityState === 'hidden' && dirtyNow.current) void runSync('push');
+    };
+    document.addEventListener('visibilitychange', left);
+    return () => document.removeEventListener('visibilitychange', left);
+  }, [autoPush, runSync]);
 
   const workspace = useMemo<Workspace | null>(() => {
     if (!session) return null;

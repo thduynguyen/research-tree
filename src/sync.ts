@@ -117,6 +117,18 @@ export async function pull(cfg: GithubConfig): Promise<boolean> {
 
 /** Merges the remote copy in, then writes the result to the repo as one commit. Nothing is committed when nothing has changed. */
 export async function push(cfg: GithubConfig): Promise<void> {
+  // Marked as pushed before the work is read, not after it is sent: a change made while this is
+  // under way marks it unpushed again, and is not forgotten.
+  await setDirty(false);
+  try {
+    await send(cfg);
+  } catch (e) {
+    await setDirty(true);
+    throw e;
+  }
+}
+
+async function send(cfg: GithubConfig): Promise<void> {
   let remote = await fetchRemote(cfg);
   const local = await dumpDb();
   const merged = remote.dump ? mergeDumps(local, remote.dump) : local;
@@ -153,5 +165,4 @@ export async function push(cfg: GithubConfig): Promise<void> {
     }));
     await ghJson(cfg, `/git/refs/heads/${encodeURIComponent(cfg.branch)}`, post({ sha: next.sha }, 'PATCH'));
   }
-  await setDirty(false);
 }

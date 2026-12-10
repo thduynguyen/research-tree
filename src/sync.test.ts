@@ -3,11 +3,12 @@ import type { DbDump } from './types';
 
 // The app's database, stood in for by a variable: what this device holds.
 let local: DbDump;
+const marks: boolean[] = [];
 vi.mock('./db', () => ({
   db: {},
   dumpDb: async () => structuredClone(local),
   loadDump: async (dump: DbDump) => void (local = structuredClone(dump)),
-  setDirty: async () => undefined,
+  setDirty: async (value: boolean) => void marks.push(value),
 }));
 
 import { INDEX, folderFiles } from './folder';
@@ -96,6 +97,7 @@ describe('sync with a GitHub repository, without the helper', () => {
     commits.clear();
     head = null;
     fetched = [];
+    marks.length = 0;
     local = empty();
   });
 
@@ -157,5 +159,15 @@ describe('sync with a GitHub repository, without the helper', () => {
     await push(cfg);
     expect(JSON.parse(filesNow()['research-tree/db.json']).sessions).toHaveLength(1);
     expect(filesNow()[INDEX]).toBeUndefined();
+  });
+
+  it('marks the work as pushed before sending it, and as unpushed again if sending fails', async () => {
+    local = one('a', 'First paper', 10);
+    await push(cfg);
+    expect(marks).toEqual([false]);
+    marks.length = 0;
+    local = one('b', 'Second paper', 20);
+    await expect(push({ ...cfg, repo: 'me/other' })).rejects.toThrow();
+    expect(marks).toEqual([false, true]);
   });
 });
