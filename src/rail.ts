@@ -33,7 +33,8 @@ export const TUCK_RAIL = `(() => {
         if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE') continue;
         if (fits(child)) return child;
         const box = child.getBoundingClientRect();
-        if (box.left > 2 || box.height < innerHeight * 0.7) continue;
+        // A wrapper that takes no room of its own (its children are laid out in its place) is looked through.
+        if (getComputedStyle(child).display !== 'contents' && (box.left > 2 || box.height < innerHeight * 0.7)) continue;
         const inside = walk(child);
         if (inside) return inside;
       }

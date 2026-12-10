@@ -398,7 +398,7 @@ const LAYOUT = `(() => {
       if (left.length >= 60 || ['SCRIPT', 'STYLE', 'LINK'].includes(el.tagName)) continue;
       const box = el.getBoundingClientRect();
       if (box.width && box.left <= 8 && box.height >= innerHeight * 0.4) left.push(shape(el, depth));
-      if (box.width && box.left <= 120) walk(el, depth + 1);
+      if ((box.width && box.left <= 120) || getComputedStyle(el).display === 'contents') walk(el, depth + 1);
       if (el.shadowRoot) walk(el.shadowRoot, depth + 1);
     }
   };
