@@ -183,6 +183,7 @@ export const WEB_AGENTS: Record<string, { name: string; url: string }> = {
   claude: { name: 'Claude', url: 'https://claude.ai/new' },
   chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/' },
   gemini: { name: 'Gemini', url: 'https://gemini.google.com/app' },
+  copilot: { name: 'Copilot', url: 'https://copilot.microsoft.com/' },
 };
 const ZOOM_KEY = 'rt.webZoom';
 /** How large pages in web panels are shown, as a share of their natural size. */
@@ -333,6 +334,7 @@ const STARTS = [
   ['Claude', 'https://claude.ai/'],
   ['ChatGPT', 'https://chatgpt.com/'],
   ['Gemini', 'https://gemini.google.com/'],
+  ['Copilot', 'https://copilot.microsoft.com/'],
   ['Google', 'https://www.google.com/'],
 ];
 
@@ -575,7 +577,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
           .executeJavaScript<Turn[] | null>(READ_CONVERSATION)
           .then((turns) => {
             if (!turns || el.getURL() !== url) return;
-            const agent = Object.values(WEB_AGENTS).find((a) => new URL(a.url).hostname === new URL(url).hostname)?.name ?? 'Agent';
+            const agent = Object.values(WEB_AGENTS).find((a) => new URL(a.url).hostname === new URL(url).hostname)?.name ?? (/copilot|m365/.test(new URL(url).hostname) ? 'Copilot' : 'Agent');
             return keepConversation(id, turns, agent);
           })
           .catch(() => undefined);

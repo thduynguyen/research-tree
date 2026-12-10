@@ -1,4 +1,4 @@
-// The text of a conversation held on a web agent's own site (Claude, ChatGPT, Gemini), read from
+// The text of a conversation held on a web agent's own site (Claude, ChatGPT, Gemini, Copilot), read from
 // its page and kept in the session as messages. Without this the session would hold only the
 // conversation's address, and its words would live on the agent's site alone: not in the
 // workspace's git history, not readable as Markdown, not there to search.
@@ -72,13 +72,15 @@ export const READ_CONVERSATION = `(() => {
     marked = [...document.querySelectorAll('[data-testid="user-message"], [data-is-streaming], .font-claude-response, .font-claude-message')].map((el) => [el.matches('[data-testid="user-message"]') ? 'user' : 'assistant', el]);
   } else if (/gemini\\.google\\.com/.test(host)) {
     marked = [...document.querySelectorAll('user-query, model-response')].map((el) => [el.tagName === 'USER-QUERY' ? 'user' : 'assistant', el.querySelector('.query-text, message-content') || el]);
+  } else if (/copilot\\.|m365\\.cloud\\.microsoft/.test(host)) {
+    marked = [...document.querySelectorAll('[data-content="user-message"], [data-content="ai-message"]')].map((el) => [el.getAttribute('data-content') === 'user-message' ? 'user' : 'assistant', el]);
   }
   // One turn can match twice, once inside itself: only the outermost counts.
   marked = marked.filter(([, el]) => !marked.some(([, other]) => other !== el && other.contains(el)));
   const turns = marked.map(([role, el]) => ({ role, text: markdown(el) })).filter((t) => t.text);
   if (turns.length) return turns;
   const main = document.querySelector('main');
-  const whole = main && /\\/(chat|c|app)\\/[\\w-]{6,}/.test(location.pathname) ? markdown(main) : '';
+  const whole = main && /\\/(chat|chats|c|app)\\/[\\w-]{6,}/.test(location.pathname) ? markdown(main) : '';
   return whole.length > 200 ? [{ role: 'assistant', text: whole }] : [];
 })()`;
 

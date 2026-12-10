@@ -22,7 +22,7 @@
 import type { TreeNode } from './types';
 
 /** The web agents' sites: a page on one of them is a conversation, not something being read. */
-export const AGENT_SITE = /^https:\/\/(claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com)\//;
+export const AGENT_SITE = /^https:\/\/(claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com|copilot\.microsoft\.com|copilot\.com|copilot\.cloud\.microsoft|m365\.cloud\.microsoft)\//;
 
 /** 'read' for a panel holding what is being read; 'side' for one that is about it. */
 export type Role = 'read' | 'side';
