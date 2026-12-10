@@ -202,9 +202,11 @@ html.inset:not(.fullscreen) .topbar { padding-left: 84px; }
 /* A web panel's address bar takes the place of its title, which the page itself shows. */
 .head-slot { flex: 1; min-width: 0; display: flex; }
 .head-slot:empty, .head-slot:has(> form[hidden]) { display: none; }
-.pane-head:has(.head-slot > form:not([hidden])) { padding-left: 4px; }
-.pane-head:has(.head-slot > form:not([hidden])) .pane-name { flex: none; }
-.pane-head:has(.head-slot > form:not([hidden])) .pane-name .text { display: none; }
+.pane-head:has(.head-slot > form:not([hidden]):not(.agent)) { padding-left: 4px; }
+.pane-head:has(.head-slot > form:not([hidden]):not(.agent)) .pane-name { flex: none; }
+.pane-head:has(.head-slot > form:not([hidden]):not(.agent)) .pane-name .text { display: none; }
+.head-slot:has(> form.agent) { flex: none; }
+.web-bar [hidden] { display: none; }
 .pane-label { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .pane-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .pane-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; font-weight: 600; }

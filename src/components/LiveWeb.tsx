@@ -814,12 +814,12 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
     }
   };
 
-  // An agent's page is a conversation, not somewhere to browse from: it gets the whole panel.
+  // An agent's page is a conversation, not somewhere to browse from: it keeps its name, and of the
+  // bar only the way back, forward and to load again (its settings and other pages lead away from the chat).
   const agentPage = begun && AGENT_SITE.test(typed || start);
   const BAR = (
     <form
-      className="web-bar"
-      hidden={agentPage}
+      className={agentPage ? 'web-bar agent' : 'web-bar'}
       onSubmit={(e) => {
         e.preventDefault();
         go(destination(typed));
@@ -828,10 +828,11 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
       <button type="button" className="btn" disabled={!can('canGoBack')} title="Back" aria-label="Back" onClick={() => view.current?.goBack()}>‹</button>
       <button type="button" className="btn" disabled={!can('canGoForward')} title="Forward" aria-label="Forward" onClick={() => view.current?.goForward()}>›</button>
       <button type="button" className="btn" disabled={!begun} title="Reload" aria-label="Reload" onClick={() => view.current?.reload()}>⟳</button>
-      <input aria-label="Address or search" value={typed} placeholder="Search, or type an address" spellCheck={false} autoCapitalize="off" autoFocus={!begun} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} />
+      <input hidden={agentPage} aria-label="Address or search" value={typed} placeholder="Search, or type an address" spellCheck={false} autoCapitalize="off" autoFocus={!begun} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} />
       <button
         type="button"
         className="btn"
+        hidden={agentPage}
         disabled={!begun || !/^https?:/.test(typed)}
         title="Save this page to Raindrop"
         aria-label="Save this page to Raindrop"
