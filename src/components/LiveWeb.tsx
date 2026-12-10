@@ -1,3 +1,4 @@
+import { TUCK_RAIL } from '../rail';
 import { createElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db, putNode, putSession } from '../db';
@@ -582,6 +583,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
       if (AGENT_SITE.test(el.getURL())) {
         void el.executeJavaScript(FOLD_LIST).catch(() => undefined);
         void el.insertCSS(AGENT_LOOK).catch(() => undefined);
+        // Copilot keeps a strip of buttons down its left side: tucked away until the pointer is at that edge.
+        if (agentOf(el.getURL()) === 'copilot') void el.executeJavaScript(TUCK_RAIL).catch(() => undefined);
       }
       // A panel opened to ask about a passage starts with the passage in the agent's box, ready for the question.
       const begin = opening.get(latest.current.id);
