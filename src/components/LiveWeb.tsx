@@ -279,7 +279,8 @@ const attachFiles = (files: Attachment[]) => `(async () => {
     }
     return shown();
   };
-  const box = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
+  let box = document.activeElement || document.body;
+  while (box.shadowRoot && box.shadowRoot.activeElement) box = box.shadowRoot.activeElement;
   const acted = !box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carry(), bubbles: true, cancelable: true }));
   if (await wait(acted ? 9000 : 2500)) return 'pasted';
   if (acted) return 'unsure';
@@ -302,21 +303,34 @@ const attachFiles = (files: Attachment[]) => `(async () => {
   if (await wait(4000)) return 'dropped';
   return 'none';
 })()`;
+
+/**
+ * Finds the page's message box: an editor (of whatever element: a div, a span, one marked as a
+ * text box), else a plain text area. Looked for inside the page's own components too (their
+ * shadow trees), where some agents keep theirs. The one seen, and lowest on the page, is taken.
+ */
+const FIND_BOX = `(() => {
+  const all = (root, found = []) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.matches('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], textarea')) found.push(el);
+      if (el.shadowRoot) all(el.shadowRoot, found);
+    }
+    return found;
+  };
+  const seen = (el) => el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().height > 10 && !el.readOnly && !el.disabled;
+  const boxes = all(document).filter(seen);
+  const lowest = (list) => list.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0];
+  return lowest(boxes.filter((el) => el.tagName !== 'TEXTAREA')) || lowest(boxes.filter((el) => el.tagName === 'TEXTAREA'));
+})()`;
 /** How much is written in the page's message box. */
 const BOX_LENGTH = `(() => {
-  const seen = (el) => el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().height > 10;
-  const box =
-    [...document.querySelectorAll('div.ProseMirror[contenteditable="true"], rich-textarea .ql-editor, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]')].find(seen) ||
-    [...document.querySelectorAll('textarea')].find(seen);
+  const box = ${FIND_BOX};
   return box ? (box.value ?? box.innerText).trim().length : -1;
 })()`;
 
 /** Puts the cursor in the page's message box, with anything already there selected so that typing replaces it, and says whether it did. */
 const FOCUS_BOX = `(() => {
-  const seen = (el) => el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().height > 10;
-  const box =
-    [...document.querySelectorAll('div.ProseMirror[contenteditable="true"], rich-textarea .ql-editor, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]')].find(seen) ||
-    [...document.querySelectorAll('textarea')].find(seen);
+  const box = ${FIND_BOX};
   if (!box) return false;
   box.focus();
   if (box.tagName === 'TEXTAREA') box.select();
@@ -332,10 +346,7 @@ const FOCUS_BOX = `(() => {
 
 /** Puts the cursor at the end of what is written in the page's message box, and says whether there is a box. */
 const FOCUS_END = `(() => {
-  const seen = (el) => el.getBoundingClientRect().width > 20 && el.getBoundingClientRect().height > 10;
-  const box =
-    [...document.querySelectorAll('div.ProseMirror[contenteditable="true"], rich-textarea .ql-editor, div[contenteditable="true"][role="textbox"], div[contenteditable="true"]')].find(seen) ||
-    [...document.querySelectorAll('textarea')].find(seen);
+  const box = ${FIND_BOX};
   if (!box) return false;
   box.focus();
   if (box.tagName === 'TEXTAREA') box.setSelectionRange(box.value.length, box.value.length);
@@ -571,22 +582,31 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
               if (tries === 23) return;
             }
             el.focus();
+            // The message is typed first, so that something is seen at once; the file follows.
+            // A box that has only just appeared may not take typing yet: it is typed until it is seen there.
+            for (let tries = 0; tries < 10; tries++) {
+              await el.insertText(begin.text).catch(() => undefined);
+              await pause(300);
+              if ((await el.executeJavaScript<number>(BOX_LENGTH).catch(() => 0)) > 0) break;
+              await el.executeJavaScript(FOCUS_BOX).catch(() => false);
+              el.focus();
+            }
             let attached = 'pasted';
-            let text = begin.text;
             if (begin.files.length) {
+              await el.executeJavaScript(FOCUS_END).catch(() => false);
               // A page that does not answer in time has not taken the file either.
               attached = await el.executeJavaScript<string>(attachFiles(begin.files)).catch(() => 'none');
               // A page that takes no file is told where the same thing is on the web, when it is there.
               const links = begin.files.flatMap((f) => (f.link ? [f.link] : []));
               if (attached === 'none' && links.length) {
-                text = `I am reading ${links.join(' and ')} . ${text.replace(/^The attached files? (is|are) what I am reading[^.]*\.\s*/, '')}`;
+                await el.executeJavaScript(FOCUS_BOX).catch(() => false);
+                el.focus();
+                await el.insertText(`I am reading ${links.join(' and ')} . ${begin.text.replace(/^The attached files? (is|are) what I am reading[^.]*\.\s*/, '')}`).catch(() => undefined);
                 attached = 'linked';
               }
-              await pause(800);
-              await el.executeJavaScript(FOCUS_BOX).catch(() => false);
+              await el.executeJavaScript(FOCUS_END).catch(() => false);
               el.focus();
             }
-            await el.insertText(text).catch(() => undefined);
             // Without what is being read the question would be asked about nothing: it is left in
             // the box, unsent, and the reader is told.
             if (attached === 'none' || attached === 'unsure') return setUnattached({ files: begin.files.map((f) => f.name).join(', '), unsure: attached === 'unsure' });

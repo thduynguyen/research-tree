@@ -135,7 +135,8 @@ class FrameView extends HTMLElement {
     // and a plain box that takes neither has it set outright. What counts is that the box holds more after.
     await this.executeJavaScript(`(() => {
       const text = ${JSON.stringify(text)};
-      const box = document.activeElement;
+      let box = document.activeElement;
+      while (box && box.shadowRoot && box.shadowRoot.activeElement) box = box.shadowRoot.activeElement;
       if (!box || box === document.body) return false;
       const held = () => (box.value ?? box.innerText ?? '').length;
       const before = held();
