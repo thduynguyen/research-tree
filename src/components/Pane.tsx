@@ -520,8 +520,7 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
                   {a.name}{id === agent ? ' (your Ask AI agent)' : ''}
                 </button>
               ))}
-            {hasFolder() && <button role="menuitem" onClick={() => open({ title: 'Web page', web: { url: '' } })}>Web page</button>}
-            {hasFolder() && <button role="menuitem" onClick={() => open({ title: 'Terminal', terminal: '' })}>Terminal</button>}
+            {(hasFolder() || isDesktop) && <button role="menuitem" onClick={() => open({ title: 'Web page', web: { url: '' } })}>Web page</button>}
           </div>,
         )}
       {node.doc && <div className="find-slot" ref={setFindSlot} />}

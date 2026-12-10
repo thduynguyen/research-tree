@@ -270,8 +270,9 @@ export function Settings({ onClose, onPull, onPush, syncStatus }: Props) {
 
         <h3>Git sync</h3>
         <p className="hint">
-          Pushes all sessions to a private GitHub repository of yours as <code>research-tree/db.json</code> plus one
-          readable Markdown file per session. Create a{' '}
+          Keeps all sessions, with their highlights, notes and branches, in a private GitHub repository of yours: one
+          folder for each session inside its project's folder, holding <code>session.json</code> and a readable{' '}
+          <code>session.md</code>. A repository the local helper kept is read as it is. Create a{' '}
           <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
             fine-grained token
           </a>{' '}

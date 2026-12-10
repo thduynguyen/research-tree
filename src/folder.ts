@@ -10,7 +10,7 @@ import { getSettings, updateSettings } from './settings';
 import { buildIndex } from './tree';
 import type { DbDump, Highlight, Message, Session, TreeNode } from './types';
 
-const INDEX = '.research-tree/index.json';
+export const INDEX = '.research-tree/index.json';
 
 interface SessionFile {
   nodes: TreeNode[];
@@ -375,15 +375,12 @@ export async function runCommand(
  */
 export async function pairWithHost(): Promise<{ url: string; key: string } | null> {
   try {
-    // As a page of the browser extension the app is not served by the helper: it asks the helper
-    // at its usual address, which answers a page it has been told to allow.
-    const apart = location.protocol === 'chrome-extension:';
-    // ("?helper=" names another address, for a second helper run for testing.)
-    const base = apart ? new URLSearchParams(location.search).get('helper') ?? 'http://127.0.0.1:8765' : location.origin;
-    // Asked with POST: only then does the browser tell the helper which extension is asking.
-    const res = await (apart ? fetch(`${base}/pair`, { method: 'POST' }) : fetch('/v1/research-tree/pair'));
+    // As a page of the browser extension the app has no local server: it keeps its work in the
+    // browser and syncs it to git itself (sync.ts).
+    if (location.protocol === 'chrome-extension:') return null;
+    const res = await fetch('/v1/research-tree/pair');
     const body = res.ok && res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-    return typeof body?.token === 'string' ? { url: `${base}/v1`, key: body.token } : null;
+    return typeof body?.token === 'string' ? { url: `${location.origin}/v1`, key: body.token } : null;
   } catch {
     return null;
   }
@@ -394,6 +391,8 @@ let connecting: Promise<void> | null = null;
 /** Sets up the server that serves the app as the custom server, unless one is set up already. */
 export function connectToHost(): Promise<void> {
   connecting ??= (async () => {
+    // A copy of the app in the browser's extension that was once joined to the helper is parted from it.
+    if (location.protocol === 'chrome-extension:' && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(getSettings().custom?.url ?? '')) updateSettings({ custom: undefined });
     if (getSettings().custom?.url) return;
     const host = await pairWithHost();
     if (!host || getSettings().custom?.url) return;

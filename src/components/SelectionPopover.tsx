@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { workspacePath, WORKSPACE } from '../folder';
+import { WORKSPACE } from '../folder';
 import { AGENT_SITE } from '../layout';
 import { pageOf, type TreeNode } from '../types';
-import { pasteToTerminal } from './LiveTerminal';
 import { useWorkspace } from '../workspace';
 import { readingFiles } from '../reading';
 import { WEB_AGENTS, isDesktop, typeInto, webAgent } from './LiveWeb';
@@ -89,39 +88,6 @@ export function readSelection(doc: Document = document, shift = { x: 0, y: 0 }):
 const COLOR_KEY = 'rt.color';
 
 /**
- * A passage as it is handed to a program in a terminal: the passage, and where it is from, named
- * so that the program can open the file or the page itself. It ends without a request: the reader
- * types what they want done.
- */
-async function forTerminal(byId: Map<string, TreeNode>, target: Target): Promise<string> {
-  const root = await workspacePath();
-  // "@" makes the command-line agents take the file in at once, but only a path without spaces can be written that way.
-  const file = (path: string) => {
-    const full = root ? `${root}/${path}` : path;
-    return /\s/.test(full) ? `the file "${full}"` : `@${full}`;
-  };
-  const from = byId.get(target.nodeId);
-  let where = '';
-  let direct = false;
-  // The passage itself may be in a conversation or a note; what is being read is then further up.
-  for (let cur = from; cur && !where; cur = cur.parentId ? byId.get(cur.parentId) : undefined) {
-    direct = cur === from;
-    if (cur.code?.file) {
-      const [first, last] = (direct && target.lines) || [0, 0];
-      where = file(cur.code.file) + (first ? (first === last ? `, line ${first}` : `, lines ${first} to ${last}`) : '');
-    } else if (cur.code?.root) where = `the folder "${root ? `${root}/` : ''}${cur.code.root}"`;
-    else if (cur.web && !AGENT_SITE.test(cur.web.url)) where = `the web page "${cur.web.title || cur.web.url}" (${cur.web.url})`;
-    else if (cur.doc) {
-      const page = direct ? pageOf(target.messageId) : undefined;
-      const kept = cur.doc.url?.startsWith(WORKSPACE) ? file(cur.doc.url.slice(WORKSPACE.length)) : `the paper "${cur.doc.title}"${cur.doc.url ? ` (${cur.doc.url})` : ''}`;
-      where = kept + (page ? `, page ${page}` : '');
-    }
-  }
-  const head = !where ? 'About this passage:' : direct ? `In ${where}:` : `From a discussion of ${where}:`;
-  return `${head}\n"""\n${target.quote}\n"""\n`;
-}
-
-/**
  * Appears on a text selection. One click does each thing: a colour dot
  * highlights the passage in that colour, Note opens a written note on it, and
  * Ask AI opens a conversation about it. Note and Ask AI use the colour last
@@ -133,7 +99,7 @@ export function SelectionPopover() {
   const [color, setColor] = useState(() => localStorage.getItem(COLOR_KEY) ?? HIGHLIGHT_COLORS[0].value);
   const agent = webAgent();
   const toWeb = isDesktop && agent in WEB_AGENTS;
-  // Said in the popover's place when a passage could not be handed to a terminal.
+  // Said in the popover's place when a passage could not be written into a conversation.
   const [said, setSaid] = useState<{ text: string; x: number; y: number } | null>(null);
   // The less used ways to send a passage, behind the three dots; folded again for each new selection.
   const [more, setMore] = useState(false);
@@ -165,30 +131,7 @@ export function SelectionPopover() {
   }, []);
 
   if (!target) return said ? <div className="popover select said" style={{ left: said.x, top: said.y }} role="status">{said.text}</div> : null;
-  // The terminal a passage goes to: one on the line being looked at if there is one (the deepest),
-  // else one opened from this panel, else the one used last in the session.
-  // Only terminals of the session on screen: one in another session is not somewhere to send this.
-  const inSession = (n: TreeNode) => {
-    let cur: TreeNode | undefined = n;
-    for (let hops = 0; cur?.parentId && hops < 200; hops++) cur = ws.idx.byId.get(cur.parentId);
-    return cur?.id === ws.session.rootNodeId;
-  };
-  const terminals = [...ws.idx.byId.values()].filter((n) => n.terminal !== undefined && !n.deleted && inSession(n));
-  const onLine = ws.trail.filter((n) => n.terminal !== undefined);
   const newest = (list: TreeNode[]) => [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  const terminal = onLine[onLine.length - 1] ?? newest(terminals.filter((n) => n.parentId === target.nodeId)) ?? newest(terminals);
-  const toTerminal = async (id: string, at: Target) => {
-    const text = await forTerminal(ws.idx.byId, at);
-    ws.select(id, { focus: true });
-    // A terminal that was out of view may take a moment to be there.
-    let result = pasteToTerminal(id, text);
-    for (let tries = 0; result === 'absent' && tries < 15; tries++) {
-      await new Promise((done) => setTimeout(done, 200));
-      result = pasteToTerminal(id, text);
-    }
-    if (result === 'refused') setSaid({ text: 'Not sent: the program in that terminal would run each line as a command. Start the agent there first.', x: at.x, y: at.y });
-    if (result === 'absent') setSaid({ text: 'Not sent: that terminal is not running. Open its panel and try again.', x: at.x, y: at.y });
-  };
   // The conversation a passage can be added to, in place of opening a new one: the one open in the
   // next column, as a branch of the panel the passage is in; else the newest one opened from that
   // panel. A conversation is an agent's page or the app's own chat.
@@ -283,7 +226,7 @@ export function SelectionPopover() {
       >
         Ask AI
       </button>
-      {(chat || terminal) && (
+      {chat && (
         <button className="btn more" aria-expanded={more} aria-label="More ways to send this passage" title="More" onMouseDown={hold} onClick={() => setMore(!more)}>
           ⋯
         </button>
@@ -296,16 +239,6 @@ export function SelectionPopover() {
           onClick={() => run(askNew)}
         >
           New: Ask AI
-        </button>
-      )}
-      {more && terminal && (
-        <button
-          className="btn"
-          title={`Paste this passage, and where it is from, at the prompt in the terminal “${terminal.title || 'Terminal'}”, for the agent running there. Nothing is entered: add what you want done.`}
-          onMouseDown={hold}
-          onClick={() => run(() => toTerminal(terminal.id, target))}
-        >
-          To terminal
         </button>
       )}
     </div>

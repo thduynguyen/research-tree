@@ -9,7 +9,7 @@ import { buildIndex, pathFrom, shorten } from '../tree';
 import type { TreeNode } from '../types';
 import { MAX_PINNED, WorkspaceCtx, freshNotes, choosePath, resolveView, type View, type Workspace } from '../workspace';
 import { Columns } from './Columns';
-import { isShell, startWith } from './LiveWeb';
+import { isDesktop, isShell, startWith } from './LiveWeb';
 import { RaindropPanel } from './Raindrop';
 import { SitePopup, vaultUrl } from './SitePopup';
 import { OpenCode } from './OpenCode';
@@ -543,10 +543,7 @@ export function App() {
             projects={(projects ?? []).filter((p) => !p.deleted)}
             onNew={(projectId) => void createSession(projectId).then((s) => workspace.openSession(s.id))}
             onOpenPdf={(projectId) => setOpeningPdf({ projectId })}
-            onBrowser={folder ? (projectId) => void createSession(projectId, undefined, { title: 'Web page', web: { url: '' } }).then((s) => workspace.openSession(s.id)) : undefined}
-            onVsCode={folder ? (projectId) => void openInVsCode((projects ?? []).find((p) => p.id === projectId && !p.deleted)?.name ?? 'Inbox').catch((e) => setFolderStatus(String(e instanceof Error ? e.message : e))) : undefined}
-            onCode={folder ? (projectId) => setOpeningCode({ projectId }) : undefined}
-            onTerminal={folder ? (projectId) => void createSession(projectId, undefined, { title: 'Terminal', terminal: '' }).then((s) => workspace.openSession(s.id)) : undefined}
+            onBrowser={folder || isDesktop ? (projectId) => void createSession(projectId, undefined, { title: 'Web page', web: { url: '' } }).then((s) => workspace.openSession(s.id)) : undefined}
             onNewProject={(name) => {
               const t = Date.now();
               const id = uid();
