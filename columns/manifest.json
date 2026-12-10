@@ -17,6 +17,8 @@
   "permissions": [
     "declarativeNetRequest",
     "contextMenus",
+    "tabGroups",
+    "storage",
     "tabs"
   ],
   "host_permissions": [

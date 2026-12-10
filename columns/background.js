@@ -31,8 +31,18 @@ async function allow() {
   });
 }
 
+// The session a tab of the app shows, by its address; none for Home.
+const sessionOf = (tab) => {
+  try {
+    return new URL(tab.url ?? tab.pendingUrl ?? '').searchParams.get('s');
+  } catch {
+    return null;
+  }
+};
+
+// The toolbar button goes Home: every project and session, to open, make and file.
 chrome.action.onClicked.addListener(async () => {
-  const open = (await chrome.tabs.query({})).find(isApp);
+  const open = (await chrome.tabs.query({})).find((tab) => isApp(tab) && !sessionOf(tab));
   if (open) {
     await chrome.tabs.update(open.id, { active: true });
     return void chrome.windows.update(open.windowId, { focused: true });
@@ -75,3 +85,31 @@ chrome.runtime.onMessage.addListener((message, from, reply) => {
     return true;
   }
 });
+
+// Which sessions are open in each project's group of tabs is kept, so that a project closed (its
+// group closed) can be opened again as it was. A group that is no longer there keeps what it last
+// had: closing a group closes its tabs, and that must not empty the record.
+let noting;
+async function note() {
+  const open = {};
+  for (const tab of await chrome.tabs.query({})) {
+    const id = isApp(tab) && tab.groupId > -1 ? sessionOf(tab) : null;
+    if (id) (open[tab.groupId] ??= []).push(id);
+  }
+  const kept = (await chrome.storage.local.get('groups')).groups ?? {};
+  for (const [group, ids] of Object.entries(open)) {
+    const title = (await chrome.tabGroups.get(Number(group)).catch(() => null))?.title;
+    if (title) kept[title] = ids;
+  }
+  await chrome.storage.local.set({ groups: kept });
+}
+const soon = () => {
+  clearTimeout(noting);
+  noting = setTimeout(() => void note(), 1500);
+};
+chrome.tabs.onCreated.addListener(soon);
+chrome.tabs.onRemoved.addListener(soon);
+chrome.tabs.onUpdated.addListener((_id, change) => {
+  if (change.url || change.groupId !== undefined) soon();
+});
+chrome.tabGroups.onUpdated.addListener(soon);

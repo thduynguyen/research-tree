@@ -99,6 +99,10 @@ interface Props {
   onVsCode?: (projectId?: string) => void;
   /** Opens a terminal in the project's folder; absent when no local server offers one. */
   onTerminal?: (projectId?: string) => void;
+  /** Opens the project's sessions as a group of tabs, as it was last left; only where sessions are one to a tab. */
+  onOpenProject?: (projectId: string) => void;
+  /** Home, the page that is only this list: it has no panel to pin or hide. */
+  home?: boolean;
   /** Creates the project and returns its id. */
   onNewProject: (name: string) => string;
   onMoveSession: (sessionId: string, projectId?: string) => void;
@@ -380,13 +384,18 @@ export function Sidebar(p: Props) {
                   <option value={NONE}>No project</option>
                 </select>
                 {confirming !== shownId && <IconButton icon="plus" label="New project" onClick={() => setNaming('')} />}
+                {project && p.onOpenProject && confirming !== shownId && (
+                  <button className="btn" title={`Open ${project.name} as a group of tabs, as it was last left`} onClick={() => p.onOpenProject?.(project.id)}>
+                    Open
+                  </button>
+                )}
                 {project && confirm(project.id, `the project ${project.name}. Its sessions are kept, under No project`, () => p.onDeleteProject(project.id))}
-                <IconButton
+                {!p.home && <IconButton
                   icon="pin"
                   pressed={p.pinned}
                   label={p.pinned ? 'Unpin: hide this panel until the pointer is on its edge' : 'Pin: keep this panel open'}
                   onClick={() => p.onPin(!p.pinned)}
-                />
+                />}
               </>
             ) : (
               <form

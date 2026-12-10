@@ -1,3 +1,4 @@
+import { fileThisTab, lastOpenIn, openSessionTab, sessionInAddress, tabbed, watchGroup } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSession, db, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
@@ -22,6 +23,8 @@ import { Sidebar } from './Sidebar';
 
 const VIEWS_KEY = 'rt.views.v2';
 const SESSION_KEY = 'rt.session';
+// The session this tab was opened for, where sessions are kept one to a tab (tabs.ts).
+const ASKED = tabbed ? sessionInAddress() : null;
 const PIN_KEY = 'rt.sidebarPinned';
 const SIDEBAR_KEY = 'rt.sidebarWidth';
 
@@ -78,7 +81,7 @@ export function App() {
   const dirty = useTable(() => db.meta.get('dirty').then((row) => row?.value === true), shown) === true;
   const settings = useSettings();
 
-  const [sessionId, setSessionId] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
+  const [sessionId, setSessionId] = useState<string | null>(() => (tabbed ? ASKED : localStorage.getItem(SESSION_KEY)));
   // Sessions visited before the current one, most recent last, for the back button.
   const [history, setHistory] = useState<string[]>([]);
   // Sessions stepped back from, nearest last, for the forward button. Going somewhere new clears it.
@@ -109,6 +112,40 @@ export function App() {
   const idx = useMemo(() => buildIndex(nodes ?? [], messages ?? [], highlights ?? []), [nodes, messages, highlights]);
   const visible = useMemo(() => (sessions ?? []).filter((s) => !s.deleted && idx.byId.has(s.rootNodeId)), [sessions, idx]);
   const session = visible.find((s) => s.id === sessionId) ?? [...visible].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  // One tab for each session: a tab opened for none, or for one that is no longer there, is Home,
+  // the list of every project and session.
+  const atHome = tabbed && (!ASKED || (!!sessions && !!nodes && !visible.some((s) => s.id === ASKED)));
+  const projectName = (projects ?? []).find((p) => !p.deleted && p.id === session?.projectId)?.name;
+  useEffect(() => {
+    if (tabbed) document.title = atHome || !session ? 'Research Tree' : session.title;
+  }, [atHome, session?.title]);
+  // The tab sits in the group of tabs named after its session's project.
+  useEffect(() => {
+    if (tabbed && !atHome && projectName) void fileThisTab(projectName);
+  }, [atHome, projectName, session?.id]);
+  // And the other way: a tab moved to a group of another name moves its session to the project of
+  // that name (made if there is none), and a group given a new name renames its project. A tab
+  // taken out of its group changes nothing: its session stays in its project.
+  useEffect(() => {
+    const id = session?.id;
+    if (!tabbed || atHome || !id) return;
+    return watchGroup((what, title) => {
+      if (what === 'left') return;
+      void navigator.locks.request('rt-projects', async () => {
+        const s = await db.sessions.get(id);
+        if (!s || s.deleted) return;
+        const all = (await db.projects.toArray()).filter((p) => !p.deleted);
+        const named = all.find((p) => p.name === title);
+        const mine = all.find((p) => p.id === s.projectId);
+        if (named) return named.id === s.projectId ? undefined : putSession({ ...s, projectId: named.id });
+        if (what === 'renamed' && mine) return putProject({ ...mine, name: title });
+        const t = Date.now();
+        const made = uid();
+        await putProject({ id: made, name: title, createdAt: t, updatedAt: t });
+        await putSession({ ...s, projectId: made });
+      });
+    });
+  }, [atHome, session?.id]);
 
   // First run, or the last session was deleted: there is always one to work in.
   const creating = useRef(false);
@@ -134,7 +171,8 @@ export function App() {
   useEffect(() => {
     if (session) saveLocal(SESSION_KEY, session.id);
   }, [session?.id]);
-  useEffect(() => saveLocal(VIEWS_KEY, views), [views]);
+  // Each tab keeps only its own session's view: the others' are theirs to keep.
+  useEffect(() => saveLocal(VIEWS_KEY, tabbed && session ? { ...loadJson(VIEWS_KEY, {}), [session.id]: views[session.id] } : views), [views, session?.id]);
   useEffect(() => saveLocal(PIN_KEY, pinned), [pinned]);
   useEffect(() => saveLocal(SIDEBAR_KEY, sidebarWidth), [sidebarWidth]);
 
@@ -238,6 +276,8 @@ export function App() {
     if (!session) return null;
     const rootId = session.rootNodeId;
     const go = (id: string) => {
+      // One tab for each session: another session is gone to in its own tab, opened if it has none.
+      if (tabbed) return void (atHome || id !== session.id ? openSessionTab(id) : undefined);
       if (id !== session.id) {
         setHistory((h) => [...h, session.id]);
         setFuture([]);
@@ -455,7 +495,10 @@ export function App() {
         if (target && nodeId) {
           const ids = pathFrom(idx, target.rootNodeId, nodeId).map((n) => n.id);
           if (ids.length) {
-            setViews((all) => ({ ...all, [id]: choosePath(resolveView(idx, target.rootNodeId, all[id]).view, ids) }));
+            const chosen = choosePath(resolveView(idx, target.rootNodeId, views[id]).view, ids);
+            setViews((all) => ({ ...all, [id]: chosen }));
+            // A tab opened for it starts from what is kept.
+            if (tabbed && id !== session.id) saveLocal(VIEWS_KEY, { ...loadJson(VIEWS_KEY, {}), [id]: chosen });
             ask(nodeId);
           }
         }
@@ -463,7 +506,7 @@ export function App() {
         setPeek(false);
       },
     };
-  }, [session, sessions, nodes, visible, highlights, idx, views, focus, picked]);
+  }, [session, sessions, nodes, visible, highlights, idx, views, focus, picked, atHome]);
 
   // A page sent from the reader's browser opens as a session: a PDF in the PDF reader, anything
   // else as a web page to read. It arrives in the address, as "?open=<address>" when the app is
@@ -525,24 +568,24 @@ export function App() {
 
   return (
     <WorkspaceCtx.Provider value={workspace}>
-      <div className={pinned ? 'app pinned' : 'app'} style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}>
+      <div className={atHome ? 'app pinned home' : tabbed ? 'app tabbed' : pinned ? 'app pinned' : 'app'} style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}>
         {/* The top strip runs the width of the window, as a browser's does; the window's own buttons sit at its start. */}
         <header className="topbar">
-          <button className="btn menu" aria-expanded={peek} onClick={() => setPeek((v) => !v)}>
+          {!tabbed && <button className="btn menu" aria-expanded={peek} onClick={() => setPeek((v) => !v)}>
             Sessions
-          </button>
-          <IconButton
+          </button>}
+          {!tabbed && <IconButton
             icon="back"
             disabled={!previous}
             label={previous ? `Back to the previous session: “${previousTitle}”` : 'No previous session'}
             onClick={goBack}
-          />
-          <IconButton
+          />}
+          {!tabbed && <IconButton
             icon="forward"
             disabled={!next}
             label={next ? `Forward to the session you came back from: “${nextTitle}”` : 'No session to go forward to'}
             onClick={goForward}
-          />
+          />}
           <nav className="crumbs" aria-label="Chosen line">
             {workspace.trail.map((n, i) => (
               <span key={n.id} className="crumb">
@@ -561,9 +604,25 @@ export function App() {
           )}
         </header>
         <div className="shell">
-        <div className="sidebar-slot">
+        {(!tabbed || atHome) && <div className="sidebar-slot">
           <Sidebar
-            pinned={pinned}
+            home={atHome}
+            onOpenProject={
+              atHome
+                ? (projectId) => {
+                    const project = (projects ?? []).find((p) => p.id === projectId);
+                    if (!project) return;
+                    const mine = visible.filter((s) => s.projectId === projectId).sort((a, b) => b.updatedAt - a.updatedAt);
+                    void (async () => {
+                      // As it was last left; a project never opened this way starts with its few most recent sessions.
+                      const last: string[] = await lastOpenIn(project.name).catch(() => []);
+                      const open = mine.filter((s) => last.includes(s.id));
+                      for (const s of open.length ? open : mine.slice(0, 5)) await openSessionTab(s.id, project.name);
+                    })();
+                  }
+                : undefined
+            }
+            pinned={atHome || pinned}
             peek={peek}
             onPin={(v) => {
               setPinned(v);
@@ -620,11 +679,11 @@ export function App() {
             onPush={() => void (folder ? commitFolder() : runSync('push'))}
             onSettings={() => setShowSettings(true)}
           />
-        </div>
-        {pinned && <Handle label="Resize sidebar" min={200} max={480} onChange={setSidebarWidth} />}
-        <main className="main">
+        </div>}
+        {pinned && !tabbed && <Handle label="Resize sidebar" min={200} max={480} onChange={setSidebarWidth} />}
+        {!atHome && <main className="main">
           <Columns />
-        </main>
+        </main>}
         {raindrop && (
           <RaindropPanel
             onClose={() => setRaindrop(false)}
