@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "npm --prefix desktop start",
-    "desktop": "npm --prefix desktop start"
+    "desktop": "npm --prefix desktop start",
+    "build:columns": "vite build && rm -rf columns/app && cp -R dist columns/app"
   },
   "keywords": [],
   "author": "",

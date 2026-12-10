@@ -375,9 +375,15 @@ export async function runCommand(
  */
 export async function pairWithHost(): Promise<{ url: string; key: string } | null> {
   try {
-    const res = await fetch('/v1/research-tree/pair');
+    // As a page of the browser extension the app is not served by the helper: it asks the helper
+    // at its usual address, which answers a page it has been told to allow.
+    const apart = location.protocol === 'chrome-extension:';
+    // ("?helper=" names another address, for a second helper run for testing.)
+    const base = apart ? new URLSearchParams(location.search).get('helper') ?? 'http://127.0.0.1:8765' : location.origin;
+    // Asked with POST: only then does the browser tell the helper which extension is asking.
+    const res = await (apart ? fetch(`${base}/pair`, { method: 'POST' }) : fetch('/v1/research-tree/pair'));
     const body = res.ok && res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-    return typeof body?.token === 'string' ? { url: `${location.origin}/v1`, key: body.token } : null;
+    return typeof body?.token === 'string' ? { url: `${base}/v1`, key: body.token } : null;
   } catch {
     return null;
   }

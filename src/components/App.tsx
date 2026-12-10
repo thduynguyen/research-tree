@@ -9,7 +9,7 @@ import { buildIndex, pathFrom, shorten } from '../tree';
 import type { TreeNode } from '../types';
 import { MAX_PINNED, WorkspaceCtx, freshNotes, choosePath, resolveView, type View, type Workspace } from '../workspace';
 import { Columns } from './Columns';
-import { isDesktop, startWith } from './LiveWeb';
+import { isShell, startWith } from './LiveWeb';
 import { RaindropPanel } from './Raindrop';
 import { SitePopup, vaultUrl } from './SitePopup';
 import { OpenCode } from './OpenCode';
@@ -44,7 +44,7 @@ function saveLocal(key: string, value: unknown) {
 /** Whether this tab is the one on screen. */
 function usePageShown(): boolean {
   // The desktop app has one window and no other tab to make way for, so it never pauses.
-  const seen = () => isDesktop || document.visibilityState === 'visible';
+  const seen = () => isShell || document.visibilityState === 'visible';
   const [shown, setShown] = useState(seen);
   useEffect(() => {
     const update = () => setShown(seen());
@@ -519,10 +519,10 @@ export function App() {
               </span>
             ))}
           </nav>
-          {isDesktop && (
+          {isShell && (
             <IconButton icon="shield" pressed={vault === 'shown'} label={vault === 'shown' ? 'Bitwarden: put the vault away' : 'Bitwarden: your vault, to look up and copy a password'} onClick={() => setVault(vault === 'shown' ? 'away' : 'shown')} />
           )}
-          {isDesktop && (
+          {isShell && (
             <IconButton icon="drop" pressed={raindrop} label={raindrop ? 'Close the Raindrop panel' : 'Raindrop: look through your collection and open something from it'} onClick={() => setRaindrop(!raindrop)} />
           )}
         </header>

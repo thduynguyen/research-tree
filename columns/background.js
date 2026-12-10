@@ -1,11 +1,13 @@
-// The trial's page is opened from the toolbar button. Pages shown in panels inside that one tab,
-// and no other, are allowed to be shown there: the lines by which a site tells the browser not to
-// display it inside another page are dropped for that tab's panels only. Nothing else about the
-// browser is changed, and the rule goes when the tab is closed.
-const PAGE = chrome.runtime.getURL('trial.html');
+// Research Tree as a page of this extension. The toolbar button opens it (or goes to it).
+//
+// Pages shown as panels inside that page's tab, and in no other tab, are allowed to be shown
+// there: the lines by which a site tells the browser not to display it inside another page are
+// dropped for those panels. Nothing about how the browser presents itself to a site is changed.
+const APP = chrome.runtime.getURL('app/index.html');
+const isApp = (tab) => (tab.url ?? tab.pendingUrl ?? '').startsWith(APP);
 
 async function allow() {
-  const tabs = (await chrome.tabs.query({})).filter((t) => (t.url ?? t.pendingUrl ?? '').startsWith(PAGE)).map((t) => t.id);
+  const tabs = (await chrome.tabs.query({})).filter(isApp).map((t) => t.id);
   const old = (await chrome.declarativeNetRequest.getSessionRules()).map((r) => r.id);
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: old,
@@ -30,8 +32,12 @@ async function allow() {
 }
 
 chrome.action.onClicked.addListener(async () => {
-  const tab = await chrome.tabs.create({ url: PAGE, active: true });
-  void tab;
+  const open = (await chrome.tabs.query({})).find(isApp);
+  if (open) {
+    await chrome.tabs.update(open.id, { active: true });
+    return void chrome.windows.update(open.windowId, { focused: true });
+  }
+  await chrome.tabs.create({ url: APP });
 });
 chrome.tabs.onUpdated.addListener((_id, change) => {
   if (change.url || change.status === 'loading') void allow();
@@ -39,9 +45,11 @@ chrome.tabs.onUpdated.addListener((_id, change) => {
 chrome.tabs.onRemoved.addListener(() => void allow());
 chrome.runtime.onStartup.addListener(() => void allow());
 chrome.runtime.onInstalled.addListener(() => void allow());
-// The page asks before it opens its first panel, so that the allowance is in place by then.
-chrome.runtime.onMessage.addListener((message, _from, reply) => {
-  if (message !== 'allow') return;
-  void allow().then(() => reply(true));
-  return true;
+
+chrome.runtime.onMessage.addListener((message, from, reply) => {
+  // The app asks before it opens its first panel, so that the allowance is in place by then.
+  if (message === 'allow') {
+    void allow().then(() => reply(true));
+    return true;
+  }
 });

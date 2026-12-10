@@ -8,10 +8,16 @@ import { FRAME_SELECTION } from './SelectionPopover';
 import { addressOf } from './WebView';
 import { READ_CONVERSATION, keepConversation, type Turn } from '../transcript';
 
-/** Whether the interface runs in the desktop app, where a web panel is a real browser. */
-export const isDesktop = typeof window !== 'undefined' && 'researchTreeDesktop' in window;
+import { VIEW_TAG, isExtension } from './FrameView';
+/** Whether the interface runs in the desktop app, a window of its own with a browser built in. */
+export const isShell = typeof window !== 'undefined' && 'researchTreeDesktop' in window;
+/**
+ * Whether a web panel is a real browser: in the desktop app, and in the browser itself when the
+ * app is a page of its extension (FrameView).
+ */
+export const isDesktop = isShell || isExtension;
 // The desktop app looks like the system it runs on; the styles pick that up from this mark.
-if (isDesktop) document.documentElement.classList.add('desktop');
+if (isShell) document.documentElement.classList.add('desktop');
 
 /** The part of an embedded browser this panel uses. */
 interface Browser extends HTMLElement {
@@ -328,7 +334,10 @@ export const RAINDROP = 'https://app.raindrop.io/';
  * signed in as the Raindrop panel is: they are the same browser inside the app.
  */
 export const saveToRaindrop = (url: string, title: string) =>
-  window.dispatchEvent(new CustomEvent('rt-raindrop-save', { detail: `${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}` }));
+  // In the browser itself the form is a small window of the browser's, signed in as the reader is there.
+  isExtension
+    ? void window.open(`${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`, '_blank', 'width=460,height=640')
+    : window.dispatchEvent(new CustomEvent('rt-raindrop-save', { detail: `${RAINDROP}add?link=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}` }));
 
 const STARTS = [
   ['Claude', 'https://claude.ai/'],
@@ -732,7 +741,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
         </div>
       ) : begun ? (
         <div className="live-web-stage">
-          {createElement('webview', { ref: view, className: 'live-web-view', src: first, partition: 'persist:web', allowpopups: 'true' })}
+          {createElement(VIEW_TAG, { ref: view, className: 'live-web-view', src: first, partition: 'persist:web', allowpopups: 'true' })}
           {/* Stand-ins for the passages inside the page, which the app cannot reach into: the lines to branch panels start from these. */}
           {places.map((p) => (
             <mark key={p.id} data-child={p.id} className="ghost" style={{ left: p.x, top: p.y, width: p.w, height: p.h }} />
