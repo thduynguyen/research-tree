@@ -226,6 +226,8 @@ export interface Attachment {
   name: string;
   type: string;
   data: ArrayBuffer;
+  /** Where the same thing is on the web, to give in the file's place to a page that will not take it. */
+  link?: string;
 }
 
 // What a new agent panel starts with, waiting for its page to be up, by panel.
@@ -246,8 +248,10 @@ const base64 = (data: ArrayBuffer) => {
 };
 /**
  * Hands the page's message box files, and waits to see them taken: the page shows a file's name
- * once it has it. Pasting is tried first; then the page's own file chooser is given them; then they
- * are dropped on the box. Resolves to how they were taken, or 'none' when the page shows none of them.
+ * once it has it. Pasting is tried first. A page that acts on the paste is given no second copy
+ * another way: if it then shows no name, the answer is 'unsure'. Otherwise the page's own file
+ * chooser is given them (one that accepts that kind of file), then they are dropped on the box.
+ * Resolves to how they were taken, or 'none' when the page shows none of them.
  */
 const attachFiles = (files: Attachment[]) => `(async () => {
   const made = [];
@@ -276,9 +280,15 @@ const attachFiles = (files: Attachment[]) => `(async () => {
     return shown();
   };
   const box = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
-  box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carry(), bubbles: true, cancelable: true }));
-  if (await wait(4000)) return 'pasted';
-  for (const input of [...document.querySelectorAll('input[type="file"]')].slice(0, 2)) {
+  const acted = !box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: carry(), bubbles: true, cancelable: true }));
+  if (await wait(acted ? 9000 : 2500)) return 'pasted';
+  if (acted) return 'unsure';
+  // A chooser for pictures only would refuse a paper, and say so to the reader.
+  const takes = (input) => {
+    const kinds = (input.getAttribute('accept') || '').split(',').map((kind) => kind.trim().toLowerCase()).filter(Boolean);
+    return !kinds.length || made.every((file) => kinds.some((kind) => (kind.startsWith('.') ? file.name.toLowerCase().endsWith(kind) : kind.endsWith('/*') ? file.type.startsWith(kind.slice(0, -1)) : file.type === kind)));
+  };
+  for (const input of [...document.querySelectorAll('input[type="file"]')].filter(takes).slice(0, 2)) {
     try {
       input.files = carry().files;
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -468,7 +478,7 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
   }, [asleep]);
   const [away, setAway] = useState(false);
   // Files that could not be handed to an agent's page, by name: said above the page until dismissed.
-  const [unattached, setUnattached] = useState('');
+  const [unattached, setUnattached] = useState<{ files: string; unsure: boolean } | null>(null);
   // Where the passages of this page's branches are, so that the lines to their panels have somewhere to start.
   const [places, setPlaces] = useState<{ id: string; x: number; y: number; w: number; h: number }[]>([]);
   const zoom = useRef(1);
@@ -561,18 +571,25 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
               if (tries === 23) return;
             }
             el.focus();
-            let attached = true;
+            let attached = 'pasted';
+            let text = begin.text;
             if (begin.files.length) {
               // A page that does not answer in time has not taken the file either.
-              attached = (await el.executeJavaScript<string>(attachFiles(begin.files)).catch(() => 'none')) !== 'none';
+              attached = await el.executeJavaScript<string>(attachFiles(begin.files)).catch(() => 'none');
+              // A page that takes no file is told where the same thing is on the web, when it is there.
+              const links = begin.files.flatMap((f) => (f.link ? [f.link] : []));
+              if (attached === 'none' && links.length) {
+                text = `I am reading ${links.join(' and ')} . ${text.replace(/^The attached files? (is|are) what I am reading[^.]*\.\s*/, '')}`;
+                attached = 'linked';
+              }
               await pause(800);
               await el.executeJavaScript(FOCUS_BOX).catch(() => false);
               el.focus();
             }
-            await el.insertText(begin.text).catch(() => undefined);
+            await el.insertText(text).catch(() => undefined);
             // Without what is being read the question would be asked about nothing: it is left in
             // the box, unsent, and the reader is told.
-            if (!attached) return setUnattached(begin.files.map((f) => f.name).join(', '));
+            if (attached === 'none' || attached === 'unsure') return setUnattached({ files: begin.files.map((f) => f.name).join(', '), unsure: attached === 'unsure' });
             if (!begin.send) return;
             for (let tries = 0; tries < 12; tries++) {
               await pause(tries ? 2000 : 700);
@@ -779,8 +796,10 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
       )}
       {unattached && (
         <div className="live-web-away" role="status">
-          This page did not take the file ({unattached}), so nothing was sent. Attach it yourself, then send your question.
-          <button type="button" className="btn" onClick={() => setUnattached('')}>Dismiss</button>
+          {unattached.unsure
+            ? `Nothing was sent yet: check that the file (${unattached.files}) is attached, then press Enter.`
+            : `This page did not take the file (${unattached.files}), so nothing was sent. Attach it yourself, then send your question.`}
+          <button type="button" className="btn" onClick={() => setUnattached(null)}>Dismiss</button>
         </div>
       )}
       {begun && asleep ? (

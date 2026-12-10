@@ -10,6 +10,8 @@ export interface ReadingFile {
   name: string;
   type: string;
   data: ArrayBuffer;
+  /** Where the same thing can be read on the web, if it can: given to an agent whose page will not take the file. */
+  link?: string;
 }
 
 /**
@@ -26,8 +28,10 @@ export async function readingFiles(byId: Map<string, TreeNode>, fromId: string):
     const link = cur.web?.url ?? cur.doc?.url ?? '';
     const kept = cur.doc?.fingerprint ? await db.files.get(cur.doc.fingerprint) : cur.web?.url ? await db.files.get(`web:${cur.web.url}`) : undefined;
     const safe = title.replace(/[^\p{L}\p{N} ._-]/gu, ' ').trim().slice(0, 60) || 'document';
-    if (kept?.data?.byteLength) files.push({ name: `${safe}.pdf`, type: 'application/pdf', data: kept.data });
-    else if (kept?.text?.length) files.push({ name: `${safe}.txt`, type: 'text/plain', data: new TextEncoder().encode(`${title}\n${link}\n\n${kept.text.join('\n\n')}`).buffer as ArrayBuffer });
+    // (A discussion on an agent's page is the reader's own: its address is of no use to another agent.)
+    const web = /^https?:/.test(link) && !(cur.web && AGENT_SITE.test(cur.web.url)) ? link : undefined;
+    if (kept?.data?.byteLength) files.push({ name: `${safe}.pdf`, type: 'application/pdf', data: kept.data, link: web });
+    else if (kept?.text?.length) files.push({ name: `${safe}.txt`, type: 'text/plain', data: new TextEncoder().encode(`${title}\n${link}\n\n${kept.text.join('\n\n')}`).buffer as ArrayBuffer, link: web });
     if (!(cur.web && AGENT_SITE.test(cur.web.url))) reading = title;
   }
   const attached =
