@@ -724,7 +724,6 @@ html.in-popup body { width: 413px; background: #fff; font-family: -apple-system,
 .add-page textarea { resize: none; }
 .add-page textarea.title { field-sizing: content; height: auto; min-height: 20px; max-height: 60px; padding: 0; border-radius: 2px; background: none; font-size: 15px; font-weight: 700; line-height: 20px; }
 .add-page textarea.title:focus { box-shadow: none; background: none; }
-.add-page .title.fixed { color: #767676; }
 .add-page textarea.note { height: 70px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); }
 .add-page textarea.note:focus { box-shadow: 0 0 0 1.5px #3d82dd; }
 .add-page input[readonly] { text-overflow: ellipsis; }

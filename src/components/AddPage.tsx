@@ -6,6 +6,9 @@ import { NO_PROJECT, closeSessionTabs, openList, openTab, pictureOf, openSession
 import { pdfUrlOf } from '../text';
 import type { Session } from '../types';
 
+/** The PDF a page of the web shows, if it shows one. */
+const pdfOf = (url: string): string | null => (/^https?:/.test(url) ? pdfUrlOf(url) ?? (/\.pdf($|[?#])/i.test(url) ? url : null) : null);
+
 type Tab = NonNullable<Awaited<ReturnType<typeof tabInUse>>>;
 const NEW = '\0new';
 const LAST = 'rt.lastProject';
@@ -34,6 +37,19 @@ export function AddPage() {
       });
     }
     else if (/^https?:/.test(tab.url)) void pictureOf(tab.windowId).then(setCover);
+  }, [tab]);
+  // A PDF's tab says little about the paper, so its name is read from the paper itself, as the reader would.
+  // Undefined while it is being read; empty when it could not be.
+  const [paper, setPaper] = useState<string | undefined>();
+  useEffect(() => {
+    const pdf = tab && !tab.session ? pdfOf(tab.url) : null;
+    if (!pdf) return;
+    let gone = false;
+    void import('../pdf')
+      .then(async ({ fetchPdf, openPdf }) => (await openPdf(await fetchPdf(pdf), pdf)).title ?? '')
+      .catch(() => '')
+      .then((name) => !gone && setPaper(name));
+    return () => { gone = true; };
   }, [tab]);
   const groups = useLiveQuery(() => db.groups.toArray(), []);
   const [favorite, setFavorite] = useState<boolean | null>(null);
@@ -95,7 +111,7 @@ export function AddPage() {
   const frame = (o: {
     heading: string;
     address?: string;
-    name?: { value: string; set: (v: string) => void };
+    name: { value: string; set: (v: string) => void; hint?: string };
     note: { value: string };
     /** Present for a session already saved: the trash is then one of the places it can go. */
     toTrash?: () => void;
@@ -135,11 +151,7 @@ export function AddPage() {
         <div className="fields">
           <div className={cover ? 'cover picture' : 'cover'}>{cover ? <img alt="" src={cover} /> : icon && <img alt="" src={icon} onError={(e) => (e.currentTarget.style.display = 'none')} />}</div>
           <div className="head">
-            {o.name ? (
-              <textarea className="title" aria-label="Title" rows={1} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} />
-            ) : (
-              <div className="title fixed">PDF, named from the paper once read</div>
-            )}
+            <textarea className="title" aria-label="Title" rows={1} placeholder={o.name.hint ?? 'Title'} value={o.name.value} onChange={(e) => o.name.set(e.target.value)} />
             <div className="host">{host}</div>
           </div>
           <label htmlFor="ap-note">Note</label>
@@ -269,7 +281,7 @@ export function AddPage() {
   // On a session: the same window, to change what was said of it, or to remove it.
   // A page that is already a session is that session too: everything about it can be changed from its page.
   const onPage = !!tab && !tab.session && /^https?:/.test(tab.url);
-  const pdf = onPage ? pdfUrlOf(tab.url) ?? (/\.pdf($|[?#])/i.test(tab.url) ? tab.url : null) : null;
+  const pdf = onPage ? pdfOf(tab.url) : null;
   const shown = tab?.session
     ? live.find((s) => s.id === tab.session)
     : onPage
@@ -336,11 +348,20 @@ export function AddPage() {
     // The project first offered: that of the tab's group, else the one last added to.
     const offered = projects.find((p) => p.name === tab.group)?.id ?? (tab.group === NO_PROJECT ? '' : projects.find((p) => p.id === localStorage.getItem(LAST))?.id ?? '');
     const pick = projectId ?? offered;
-    const name = title ?? tab.title;
+    // A PDF takes the paper's name once it is read; if it cannot be read here, what the tab says, unless that is only the file.
+    const tabSays = pdf && /\.pdf$|^https?:|^\d{4}\.\d{4,5}(v\d+)?$/i.test(tab.title.trim()) ? '' : tab.title;
+    const name = title ?? (pdf ? paper || (paper === '' ? tabSays : '') : tab.title);
     const add = async () => {
       setBusy(true);
       const into = await chosen(pick);
       const made = await createSession(into, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: name.trim() || 'Web page', web: { url: tab.url } });
+      // Left unnamed, a PDF keeps its address as its name, and the reader names it when it opens.
+      const named = pdf ? name.trim() : '';
+      if (named && named !== made.title) {
+        const root = await db.nodes.get(made.rootNodeId);
+        if (root) await putNode({ ...root, title: named });
+        made.title = named;
+      }
       await putSession({ ...made, source: tab.url, description: note?.trim() || undefined, favorite: favorite || undefined, pinned: pinned || undefined });
       if (cover) await db.meta.put({ key: `cover:${made.id}`, value: cover });
       localStorage.setItem(LAST, into ?? '');
@@ -350,7 +371,7 @@ export function AddPage() {
     return frame({
       heading: 'New',
       address: tab.url,
-      name: pdf ? undefined : { value: name, set: setTitle },
+      name: { value: name, set: setTitle, hint: pdf && paper === undefined ? 'Reading the paper’s name…' : undefined },
       note: { value: note ?? '' },
       pick,
       onPick: setProjectId,
