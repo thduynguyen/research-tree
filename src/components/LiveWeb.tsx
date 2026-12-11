@@ -8,6 +8,7 @@ import { AGENT_SITE } from '../layout';
 import { WEB_KEY, type TreeNode } from '../types';
 import type { Mark } from './MessageBody';
 import { FRAME_SELECTION } from './SelectionPopover';
+import { notePointer } from '../press';
 import { addressOf } from './WebView';
 import { READ_CONVERSATION, keepConversation, type Turn } from '../transcript';
 
@@ -55,6 +56,11 @@ const IN_PAGE = `(() => {
   // While the text is still being dragged over, nothing is offered: the selection is told when the button is let go.
   let held = false;
   let waiting = false;
+  // Where the pointer last was and when, so that the app can put its menu there.
+  let pointed = { x: 0, y: 0, at: 0 };
+  const point = (e) => { pointed = { x: e.clientX, y: e.clientY, at: Date.now() }; };
+  for (const moved of ['pointerdown', 'pointerup']) window.addEventListener(moved, point, true);
+  const pointer = () => (Date.now() - pointed.at < 1000 ? { px: pointed.x, py: pointed.y } : {});
   window.addEventListener('pointerdown', (e) => { if (e.button === 0) held = true; }, true);
   const tellSelection = (delay) => {
     clearTimeout(selecting);
@@ -72,7 +78,7 @@ const IN_PAGE = `(() => {
       before.setEnd(range.startContainer, range.startOffset);
       const start = before.toString().length + (raw.length - raw.trimStart().length);
       const box = range.getBoundingClientRect();
-      say('selection', { start, end: start + raw.trim().length, quote: raw.trim(), x: box.left + box.width / 2, y: box.bottom });
+      say('selection', { start, end: start + raw.trim().length, quote: raw.trim(), x: box.left + box.width / 2, y: box.bottom, ...pointer() });
     }, delay);
   };
   document.addEventListener('selectionchange', () => tellSelection(200));
@@ -196,7 +202,7 @@ const IN_PAGE = `(() => {
       for (const mark of rt.ranges) {
         if (!mark.range.isPointInRange(spot.startContainer, spot.startOffset)) continue;
         const box = mark.range.getBoundingClientRect();
-        say('mark', { id: mark.id, branch: mark.branch, x: box.left, y: box.top, w: box.width, h: box.height });
+        say('mark', { id: mark.id, branch: mark.branch, x: box.left, y: box.top, w: box.width, h: box.height, px: e.clientX, py: e.clientY });
         break;
       }
     },
@@ -738,6 +744,8 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
       if (!message.startsWith('__rt__')) return;
       const said = JSON.parse(message.slice(6));
       const at = el.getBoundingClientRect();
+      // The pointer's place in the page, as a place in the window.
+      if (typeof said.px === 'number') notePointer(at.x + said.px * zoom.current, at.y + said.py * zoom.current);
       if (said.kind === 'selection') {
         if (said.none) return void window.dispatchEvent(new CustomEvent(FRAME_SELECTION, { detail: null }));
         void keepText();

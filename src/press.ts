@@ -4,11 +4,23 @@ interface State {
 }
 const states = new WeakMap<Document, State>();
 
-function stateOf(doc: Document): State {
+let spot = { x: 0, y: 0, at: 0 };
+/** Records where the pointer is, in the window's own measures. */
+export const notePointer = (x: number, y: number): void => void (spot = { x, y, at: Date.now() });
+/** Where the pointer was last pressed, let go or moved, if that was a moment ago at most: a menu it called for is put there. */
+export const pointerSpot = (within = 1000): { x: number; y: number } | null => (Date.now() - spot.at <= within ? spot : null);
+
+function stateOf(doc: Document, shift?: () => { x: number; y: number }): State {
   let state = states.get(doc);
   if (state) return state;
   const made: State = { held: false, later: new Map() };
   states.set(doc, made);
+  // A document shown in a frame says where the frame is, so that its pointer is placed in the window.
+  const note = (e: Event) => {
+    const by = shift?.() ?? { x: 0, y: 0 };
+    notePointer((e as PointerEvent).clientX + by.x, (e as PointerEvent).clientY + by.y);
+  };
+  for (const moved of ['pointerdown', 'pointermove', 'pointerup']) doc.addEventListener(moved, note, true);
   const release = () => {
     made.held = false;
     const runs = [...made.later.values()];
@@ -23,7 +35,7 @@ function stateOf(doc: Document): State {
 }
 
 /** Starts watching a document's presses, so that the first selection in it is already known to be held. */
-export const watchPress = (doc: Document): void => void stateOf(doc);
+export const watchPress = (doc: Document, shift?: () => { x: number; y: number }): void => void stateOf(doc, shift);
 
 /**
  * Runs what a selection calls for once the selection is finished: at once when the button is up,

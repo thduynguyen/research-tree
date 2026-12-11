@@ -7,7 +7,7 @@ import { readingFiles } from '../reading';
 import { WEB_AGENTS, isDesktop, typeInto, webAgent, typeFailure, agentOf } from './LiveWeb';
 import { addToDraft } from './Composer';
 import { HIGHLIGHT_COLORS } from './PdfView';
-import { watchPress, whenReleased } from '../press';
+import { pointerSpot, watchPress, whenReleased } from '../press';
 
 interface Target {
   nodeId: string;
@@ -86,6 +86,13 @@ export function readSelection(doc: Document = document, shift = { x: 0, y: 0 }):
   };
 }
 
+/** The menu goes where the pointer finished the selection; a selection made from the keyboard keeps it under the text. */
+function placed(target: Target | null): Target | null {
+  const at = pointerSpot();
+  if (!target || !at) return target;
+  return { ...target, x: Math.min(Math.max(at.x, 110), window.innerWidth - 110), y: Math.min(Math.max(at.y + 12, 40), window.innerHeight - 44) };
+}
+
 const COLOR_KEY = 'rt.color';
 
 /**
@@ -120,10 +127,10 @@ export function SelectionPopover() {
       const node = document.getSelection()?.anchorNode;
       if ((node?.nodeType === 1 ? (node as Element) : node?.parentElement)?.closest('.cm-editor')) return;
       // While the text is still being dragged over, nothing is offered: the menu comes when the button is let go.
-      timer = window.setTimeout(() => whenReleased(document, 'popover', () => setTarget(readSelection())) || setTarget(null), 150);
+      timer = window.setTimeout(() => whenReleased(document, 'popover', () => setTarget(placed(readSelection()))) || setTarget(null), 150);
     };
     watchPress(document);
-    const fromFrame = (e: Event) => setTarget((e as CustomEvent<Target | null>).detail);
+    const fromFrame = (e: Event) => setTarget(placed((e as CustomEvent<Target | null>).detail));
     document.addEventListener('selectionchange', update);
     window.addEventListener(FRAME_SELECTION, fromFrame);
     return () => {

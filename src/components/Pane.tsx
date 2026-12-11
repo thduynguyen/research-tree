@@ -14,6 +14,7 @@ import { CodeFolder, CodeView } from './CodeView';
 import { WebView } from './WebView';
 import { IconButton } from './Icon';
 import { MessageBody } from './MessageBody';
+import { pointerSpot } from '../press';
 import { HIGHLIGHT_COLORS, MAX_ZOOM, MIN_ZOOM, PdfView } from './PdfView';
 import { NOTE_KEY, WEB_KEY, highlightKey, pageOf } from '../types';
 import { putNode, putSession } from '../db';
@@ -165,10 +166,15 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, [node.doc]);
 
-  const at = (r: DOMRect, lift = 60) => ({
-    x: Math.min(Math.max(r.left + r.width / 2, 170), window.innerWidth - 170),
-    y: Math.min(r.bottom + 8, window.innerHeight - lift),
-  });
+  // A menu called for with the pointer on the passage goes where the pointer is; otherwise under the passage.
+  const at = (r: DOMRect, lift = 60) => {
+    const p = pointerSpot();
+    const on = p && p.x >= r.left - 4 && p.x <= r.right + 4 && p.y >= r.top - 4 && p.y <= r.bottom + 4 ? p : null;
+    return {
+      x: Math.min(Math.max(on ? on.x : r.left + r.width / 2, 170), window.innerWidth - 170),
+      y: Math.min(on ? on.y + 12 : r.bottom + 8, window.innerHeight - lift),
+    };
+  };
   /** The marks to draw in one stretch of text: plain highlights, then the passages of branches. */
   const marksIn = (key: string) => [
     ...highlights

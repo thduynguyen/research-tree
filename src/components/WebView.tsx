@@ -204,7 +204,7 @@ export function WebView({ node, marks, onOpen, onHighlight, onHover }: Props) {
         if (!whenReleased(doc, 'popover', offer)) window.dispatchEvent(new CustomEvent(FRAME_SELECTION, { detail: null }));
       }, 150);
     });
-    watchPress(doc);
+    watchPress(doc, () => el.getBoundingClientRect());
     const markOf = (t: EventTarget | null) => (t as Element | null)?.closest?.<HTMLElement>('mark[data-hl], mark[data-child]') ?? null;
     doc.addEventListener('click', (e) => {
       const h = handlers.current;

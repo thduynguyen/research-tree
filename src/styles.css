@@ -561,6 +561,8 @@ textarea.note-edit { width: 100%; resize: vertical; padding: 8px 10px; border: 1
 .note-empty { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--muted); font-size: 13px; text-decoration: underline; }
 .popover.select { gap: 6px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); }
 .popover.select .btn { min-height: 30px; }
+/* The colour menu is small, and hangs from the pointer; what it has to ask or say stays full size. */
+.popover.select:not(.said):not(:has(.confirm)) { transform: translateX(-50%) scale(0.667); transform-origin: top center; }
 .swatches.tiny { gap: 3px; margin-right: 6px; }
 /* In a panel header only the current colour shows; the others appear while the pointer or focus is on the group. */
 .swatches.tiny .swatch { width: 14px; height: 14px; border-width: 1px; display: none; }
