@@ -7,6 +7,7 @@ import { readingFiles } from '../reading';
 import { WEB_AGENTS, isDesktop, typeInto, webAgent, typeFailure, agentOf } from './LiveWeb';
 import { addToDraft } from './Composer';
 import { HIGHLIGHT_COLORS } from './PdfView';
+import { watchPress, whenReleased } from '../press';
 
 interface Target {
   nodeId: string;
@@ -118,8 +119,10 @@ export function SelectionPopover() {
       // Text in the code editor reports its own selection; this document's view of it is left out.
       const node = document.getSelection()?.anchorNode;
       if ((node?.nodeType === 1 ? (node as Element) : node?.parentElement)?.closest('.cm-editor')) return;
-      timer = window.setTimeout(() => setTarget(readSelection()), 150);
+      // While the text is still being dragged over, nothing is offered: the menu comes when the button is let go.
+      timer = window.setTimeout(() => whenReleased(document, 'popover', () => setTarget(readSelection())) || setTarget(null), 150);
     };
+    watchPress(document);
     const fromFrame = (e: Event) => setTarget((e as CustomEvent<Target | null>).detail);
     document.addEventListener('selectionchange', update);
     window.addEventListener(FRAME_SELECTION, fromFrame);

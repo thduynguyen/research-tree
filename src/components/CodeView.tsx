@@ -15,6 +15,7 @@ import type { TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
 import { MessageBody, type Mark } from './MessageBody';
 import { FRAME_SELECTION } from './SelectionPopover';
+import { whenReleased } from '../press';
 
 const VIM_KEY = 'rt.vim';
 
@@ -372,7 +373,8 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
                 // A selection is offered to the popover as a place in this file's text.
                 if (update.selectionSet || update.focusChanged) {
                   clearTimeout(selecting);
-                  selecting = window.setTimeout(() => {
+                  // Not while the text is still being dragged over: the menu comes when the button is let go.
+                  selecting = window.setTimeout(() => whenReleased(document, 'code', () => {
                     const editor = update.view;
                     const { from, to } = editor.state.selection.main;
                     const raw = editor.state.sliceDoc(from, to);
@@ -393,7 +395,7 @@ export function CodeView({ node, marksIn, onOpen, onHighlight, onHover }: Props)
                         },
                       }),
                     );
-                  }, 200);
+                  }) || window.dispatchEvent(new CustomEvent(FRAME_SELECTION, { detail: null })), 200);
                 }
               }),
             ],

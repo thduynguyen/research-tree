@@ -6,6 +6,7 @@ import { WEB_KEY, type TreeNode } from '../types';
 import { useWorkspace } from '../workspace';
 import { wrapRange, type Mark } from './MessageBody';
 import { FRAME_SELECTION, readSelection } from './SelectionPopover';
+import { watchPress, whenReleased } from '../press';
 
 /** An address as typed: a full one, or a bare site name. */
 export function addressOf(typed: string): string {
@@ -195,10 +196,15 @@ export function WebView({ node, marks, onOpen, onHighlight, onHover }: Props) {
     doc.addEventListener('selectionchange', () => {
       clearTimeout(timer);
       timer = window.setTimeout(() => {
-        const at = el.getBoundingClientRect();
-        window.dispatchEvent(new CustomEvent(FRAME_SELECTION, { detail: readSelection(doc, { x: at.x, y: at.y }) }));
+        const offer = () => {
+          const at = el.getBoundingClientRect();
+          window.dispatchEvent(new CustomEvent(FRAME_SELECTION, { detail: readSelection(doc, { x: at.x, y: at.y }) }));
+        };
+        // Not while the text is still being dragged over: the menu comes when the button is let go.
+        if (!whenReleased(doc, 'popover', offer)) window.dispatchEvent(new CustomEvent(FRAME_SELECTION, { detail: null }));
       }, 150);
     });
+    watchPress(doc);
     const markOf = (t: EventTarget | null) => (t as Element | null)?.closest?.<HTMLElement>('mark[data-hl], mark[data-child]') ?? null;
     doc.addEventListener('click', (e) => {
       const h = handlers.current;

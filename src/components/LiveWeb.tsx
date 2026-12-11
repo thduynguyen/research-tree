@@ -52,9 +52,17 @@ const IN_PAGE = `(() => {
   const rt = (window.__rt = { marks: [], ranges: [], changed: Date.now() });
   const say = (kind, data) => console.debug('__rt__' + JSON.stringify({ kind, ...data }));
   let selecting;
-  document.addEventListener('selectionchange', () => {
+  // While the text is still being dragged over, nothing is offered: the selection is told when the button is let go.
+  let held = false;
+  let waiting = false;
+  window.addEventListener('pointerdown', (e) => { if (e.button === 0) held = true; }, true);
+  const tellSelection = (delay) => {
     clearTimeout(selecting);
     selecting = setTimeout(() => {
+      if (held) {
+        waiting = true;
+        return say('selection', { none: true });
+      }
       const sel = getSelection();
       const range = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null;
       const raw = range ? range.toString() : '';
@@ -65,8 +73,16 @@ const IN_PAGE = `(() => {
       const start = before.toString().length + (raw.length - raw.trimStart().length);
       const box = range.getBoundingClientRect();
       say('selection', { start, end: start + raw.trim().length, quote: raw.trim(), x: box.left + box.width / 2, y: box.bottom });
-    }, 200);
-  });
+    }, delay);
+  };
+  document.addEventListener('selectionchange', () => tellSelection(200));
+  const letGo = () => {
+    held = false;
+    if (waiting) tellSelection(0);
+    waiting = false;
+  };
+  for (const over of ['pointerup', 'pointercancel']) window.addEventListener(over, letGo, true);
+  window.addEventListener('blur', letGo);
   const style = document.createElement('style');
   document.documentElement.appendChild(style);
   // Where each branch's passage ends on screen, for the line the app draws from it to its panel.
