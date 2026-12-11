@@ -59,6 +59,8 @@ const IN_PAGE = `(() => {
   // Where the pointer last was and when, so that the app can put its menu there.
   let pointed = { x: 0, y: 0, at: 0 };
   const point = (e) => { pointed = { x: e.clientX, y: e.clientY, at: Date.now() }; };
+  // A page being read or typed in is in use, as one still changing is: it is not put to sleep.
+  for (const used of ['pointerdown', 'keydown', 'wheel', 'scroll']) window.addEventListener(used, () => { rt.changed = Date.now(); }, { capture: true, passive: true });
   for (const moved of ['pointerdown', 'pointerup']) window.addEventListener(moved, point, true);
   const pointer = () => (Date.now() - pointed.at < 1000 ? { px: pointed.x, py: pointed.y } : {});
   window.addEventListener('pointerdown', (e) => { if (e.button === 0) held = true; }, true);
@@ -551,8 +553,19 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
     if (!el || !begun) return;
     let timer = 0;
     let inView = true;
+    // Whether the panel really is on screen, measured there and then: what the watcher last said is not trusted alone.
+    const onScreen = () => {
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < window.innerHeight && box.left < window.innerWidth;
+    };
+    const later = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => void sleep(), BUSY_FOR);
+    };
     const sleep = async () => {
       if (inView) return;
+      // A panel being read is never put to sleep, whatever was last heard of it.
+      if (onScreen()) return later();
       // Not while the page is still changing (an agent answering), or about to be given a message.
       let quiet = Infinity;
       try {
@@ -561,14 +574,12 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
         // No page to ask: nothing is lost by sleeping.
       }
       if (inView) return;
-      if (quiet < BUSY_FOR || opening.has(latest.current.id)) {
-        timer = window.setTimeout(() => void sleep(), BUSY_FOR);
-        return;
-      }
+      if (quiet < BUSY_FOR || opening.has(latest.current.id) || onScreen()) return later();
       setAsleep(true);
     };
-    const watcher = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+    const watcher = new IntersectionObserver((entries) => {
+      // Several reports can come at once, oldest first: the newest is how things stand.
+      inView = entries[entries.length - 1].isIntersecting;
       clearTimeout(timer);
       if (inView) return setAsleep(false);
       const after = webSleep();
