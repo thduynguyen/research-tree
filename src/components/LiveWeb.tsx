@@ -157,7 +157,29 @@ const IN_PAGE = `(() => {
   let repaint;
   // Said once the page has stopped changing for a while: an answer has finished being written.
   let settle = setTimeout(() => say('settled', {}), 3000);
+  // An agent's page puts a button of its own over selected text ("Ask Copilot"), on top of the
+  // app's menu, which already offers that. It is told by its words, and taken out with the small
+  // box around it.
+  const theirs = /^ask (copilot|chatgpt|gemini|claude)$/i;
+  const agentPage = /copilot|m365\.cloud\.microsoft|chatgpt|openai|gemini\.google|claude\.ai/.test(location.hostname);
+  const wordsOf = (el) => (el.innerText || el.getAttribute('aria-label') || '').trim();
+  const hideTheirs = () => {
+    if (!agentPage || getSelection().isCollapsed) return;
+    for (const button of document.querySelectorAll('button, [role="button"]')) {
+      if (!theirs.test(wordsOf(button))) continue;
+      let box = button;
+      for (let up = button.parentElement; up && up !== document.body; up = up.parentElement) {
+        const size = up.getBoundingClientRect();
+        if (size.width > 320 || size.height > 100 || !theirs.test(wordsOf(up))) break;
+        box = up;
+      }
+      box.style.setProperty('display', 'none', 'important');
+    }
+  };
+  let hiding;
   new MutationObserver(() => {
+    cancelAnimationFrame(hiding);
+    hiding = requestAnimationFrame(hideTheirs);
     // When the page last changed, so that one still at work (an agent answering) is not put to sleep.
     rt.changed = Date.now();
     clearTimeout(settle);
