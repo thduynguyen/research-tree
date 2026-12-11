@@ -10,6 +10,8 @@ export interface Project {
   id: string;
   name: string;
   deleted?: boolean;
+  /** Its place in the list of projects, when the reader has arranged them; otherwise by name. */
+  order?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -21,6 +23,8 @@ export interface Session {
   rootNodeId: string;
   /** The project it is filed under, if any. */
   projectId?: string;
+  /** Its place among its project's sessions, when the reader has arranged them; otherwise the latest first. */
+  order?: number;
   /** Set when this session was made by re-rooting a pane of another session. */
   originSessionId?: string;
   /** The reader closed the notice saying where this session was moved out of: it is not shown again. */

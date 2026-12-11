@@ -1,4 +1,5 @@
-// Research Tree as a page of this extension. The toolbar button opens it (or goes to it).
+// Research Tree as pages of this extension: a tab for each session, and the list of them all at
+// the side of the window. The toolbar button turns the page being read into a session.
 //
 // Pages shown as panels inside that page's tab, and in no other tab, are allowed to be shown
 // there: the lines by which a site tells the browser not to display it inside another page are
@@ -40,15 +41,42 @@ const sessionOf = (tab) => {
   }
 };
 
-// The toolbar button goes Home: every project and session, to open, make and file.
-chrome.action.onClicked.addListener(async () => {
-  const open = (await chrome.tabs.query({})).find((tab) => isApp(tab) && !sessionOf(tab));
+// The list of every project and session, at the side of the window. Where the browser has no such
+// side, it is a tab instead. Opening the side is only allowed straight from the reader's click:
+// nothing may be waited for before it.
+const HOME = (tab) => (tab.url ?? tab.pendingUrl ?? '') === APP;
+function showList(tab, ask) {
+  if (ask) void chrome.storage.session.set({ panelAsk: ask });
+  if (chrome.sidePanel?.open && tab?.windowId !== undefined) return void chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => showHome());
+  void showHome();
+}
+async function showHome() {
+  const open = (await chrome.tabs.query({})).find(HOME);
   if (open) {
     await chrome.tabs.update(open.id, { active: true });
     return void chrome.windows.update(open.windowId, { focused: true });
   }
   await chrome.tabs.create({ url: APP });
-});
+}
+chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => undefined);
+
+// The toolbar button, on a page of the web: the page becomes a session, read in this same tab
+// (Back returns to the page as it was). On anything else (a session, a new tab, a page of the
+// browser's own) it shows the list.
+function toSession(tab) {
+  const url = tab?.url ?? '';
+  if (!/^https?:/.test(url)) return showList(tab);
+  void chrome.tabs.update(tab.id, { url: `${APP}?open=${encodeURIComponent(url)}&t=${encodeURIComponent(tab.title ?? '')}` });
+}
+chrome.action.onClicked.addListener(toSession);
+
+// The toolbar button's own menu (a right click on it).
+const LIST = 'show-list';
+const SETTINGS = 'show-settings';
+function menus() {
+  chrome.contextMenus.create({ id: LIST, title: 'Projects and sessions', contexts: ['action'] });
+  chrome.contextMenus.create({ id: SETTINGS, title: 'Settings and git sync', contexts: ['action'] });
+}
 chrome.tabs.onUpdated.addListener((_id, change) => {
   if (change.url || change.status === 'loading') void allow();
 });
@@ -60,7 +88,10 @@ chrome.runtime.onInstalled.addListener(() => void allow());
 // item is in that menu only while the app's tab is the one being used: nowhere else does it mean anything.
 const BESIDE = 'open-beside';
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: BESIDE, title: 'Open in the next column', contexts: ['link'], visible: false }));
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: BESIDE, title: 'Open in the next column', contexts: ['link'], visible: false });
+    menus();
+  });
 });
 async function offer() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -72,7 +103,9 @@ chrome.tabs.onUpdated.addListener((_id, change) => {
   if (change.url || change.status === 'complete') void offer();
 });
 chrome.runtime.onStartup.addListener(() => void offer());
-chrome.contextMenus.onClicked.addListener((info) => {
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === LIST) return showList(tab);
+  if (info.menuItemId === SETTINGS) return showList(tab, 'settings');
   // The app's page knows which of its panels the link was pressed in: it is told the link.
   if (info.menuItemId === BESIDE && info.linkUrl) chrome.runtime.sendMessage({ openBeside: info.linkUrl }).catch(() => undefined);
 });

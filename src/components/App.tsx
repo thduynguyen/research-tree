@@ -1,5 +1,5 @@
 import { setTabIcon } from '../tabIcon';
-import { fileThisTab, lastOpenIn, openSessionTab, sessionInAddress, tabbed, watchGroup } from '../tabs';
+import { closeSessionTabs, fileThisTab, goToTabOf, groupOfThisTab, inPanel, lastOpenIn, openSessionTab, pageToOpen, renameGroups, sessionInAddress, showHere, tabbed, watchAsked, watchGroup, watchOpen } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSession, db, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
@@ -20,12 +20,15 @@ import { Handle } from './Handle';
 import { IconButton } from './Icon';
 import { SelectionPopover } from './SelectionPopover';
 import { Settings } from './Settings';
+import { Library } from './Library';
 import { Sidebar } from './Sidebar';
 
 const VIEWS_KEY = 'rt.views.v2';
 const SESSION_KEY = 'rt.session';
 // The session this tab was opened for, where sessions are kept one to a tab (tabs.ts).
 const ASKED = tabbed ? sessionInAddress() : null;
+// A page the toolbar button sent here to be read as a session.
+const OPENING = pageToOpen();
 const PIN_KEY = 'rt.sidebarPinned';
 const SIDEBAR_KEY = 'rt.sidebarWidth';
 
@@ -158,10 +161,45 @@ export function App() {
     });
   }, [atHome, session?.id]);
 
+  // The toolbar button on a page: that page becomes a session in this tab. One that is already a
+  // session's first panel is that session again, not a second one. In a named group of tabs, the
+  // session goes in the project of that name.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!OPENING || opened.current || !sessions || !nodes || !projects) return;
+    opened.current = true;
+    const pdf = pdfUrlOf(OPENING.url) ?? (/\.pdf($|[?#])/i.test(OPENING.url) ? OPENING.url : null);
+    const same = visible.find((s) => {
+      const root = idx.byId.get(s.rootNodeId);
+      return pdf ? root?.doc?.url === pdf : root?.web?.url === OPENING.url;
+    });
+    // Already open in another tab: that tab is gone to, and this one returns to its page.
+    if (same) return void goToTabOf(same.id).then((there) => (there ? window.history.back() : showHere(same.id)));
+    void navigator.locks.request('rt-projects', async () => {
+      const name = await groupOfThisTab().catch(() => '');
+      let projectId: string | undefined;
+      if (name) {
+        projectId = (await db.projects.toArray()).find((p) => !p.deleted && p.name === name)?.id;
+        if (!projectId) {
+          const t = Date.now();
+          projectId = uid();
+          await putProject({ id: projectId, name, createdAt: t, updatedAt: t });
+        }
+      }
+      const made = await createSession(projectId, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: OPENING.title || 'Web page', web: { url: OPENING.url } });
+      showHere(made.id);
+    });
+  }, [sessions, nodes, projects]);
+  // The list marks the sessions that have a tab open.
+  const [openTabs, setOpenTabs] = useState<Set<string>>(() => new Set());
+  useEffect(() => (atHome ? watchOpen(setOpenTabs) : undefined), [atHome]);
+  // The toolbar button's menu can ask the list at the side for the settings.
+  useEffect(() => (inPanel ? watchAsked((what) => what === 'settings' && setShowSettings(true)) : undefined), []);
+
   // First run, or the last session was deleted: there is always one to work in.
   const creating = useRef(false);
   useEffect(() => {
-    if (!sessions || !nodes || session || creating.current) return;
+    if (!sessions || !nodes || session || creating.current || atHome || OPENING) return;
     creating.current = true;
     void (async () => {
       // An empty browser may still have sessions waiting in the folder of a local server: look there first.
@@ -536,7 +574,8 @@ export function App() {
   receiver.current = { workspace, projectId: session?.projectId };
   const ready = !!workspace;
   useEffect(() => {
-    if (!ready) return;
+    // In the browser's own tabs the toolbar button's page is taken in above, into this tab.
+    if (!ready || OPENING) return;
     const receive = () => {
       const given = new URLSearchParams(location.search).has('open') ? new URLSearchParams(location.search) : new URLSearchParams(location.hash.slice(1));
       const address = given.get('open');
@@ -557,6 +596,107 @@ export function App() {
     return () => window.removeEventListener('hashchange', receive);
   }, [ready]);
 
+  if (OPENING) return <div className="loading">Opening…</div>;
+  // Home, as a tab or as the list at the side of the browser's window: every project and session,
+  // and no session of its own.
+  if (atHome) {
+    if (!sessions || !nodes || !projects) return <div className="loading">Loading…</div>;
+    const live = projects.filter((p) => !p.deleted);
+    const nameOf = (projectId?: string) => live.find((p) => p.id === projectId)?.name;
+    const openTab = (s: { id: string; projectId?: string }) => void openSessionTab(s.id, nameOf(s.projectId));
+    const made = (s: { id: string; projectId?: string }) => openTab(s);
+    return (
+      <div className={inPanel ? 'app pinned home panel' : 'app pinned home'}>
+        <div className="shell">
+          <div className="sidebar-slot">
+            <Library
+              projects={live}
+              sessions={visible}
+              rootOf={(s) => idx.byId.get(s.rootNodeId)}
+              open={openTabs}
+              dirty={dirty}
+              syncStatus={syncStatus}
+              pushLabel="Push to git"
+              gitReady={!!settings.github}
+              onOpen={(id) => {
+                const s = visible.find((x) => x.id === id);
+                if (s) openTab(s);
+              }}
+              onOpenProject={(projectId) => {
+                const name = nameOf(projectId);
+                if (!name) return;
+                const mine = visible.filter((s) => s.projectId === projectId);
+                void (async () => {
+                  // As it was last left; a project never opened this way starts with its few most recent sessions.
+                  const last: string[] = await lastOpenIn(name).catch(() => []);
+                  const open = mine.filter((s) => last.includes(s.id));
+                  const recent = [...mine].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+                  for (const s of open.length ? open : recent) await openSessionTab(s.id, name);
+                })();
+              }}
+              onNew={(projectId) => void createSession(projectId).then(made)}
+              onOpenPdf={(projectId) => setOpeningPdf({ projectId })}
+              onWeb={(projectId) => void createSession(projectId, undefined, { title: 'Web page', web: { url: '' } }).then(made)}
+              onNewProject={(name) => {
+                const t = Date.now();
+                const id = uid();
+                // After the projects already arranged, if any are.
+                const order = live.some((p) => p.order !== undefined) ? Math.max(...live.map((p) => p.order ?? -1)) + 1 : undefined;
+                void putProject({ id, name, order, createdAt: t, updatedAt: t });
+                return id;
+              }}
+              onRenameProject={(id, name) => {
+                const project = live.find((x) => x.id === id);
+                if (!project || project.name === name || live.some((x) => x.name === name)) return;
+                // Its group of tabs first, so that the tabs in it are not filed into a second group.
+                void renameGroups(project.name, name).then(() => putProject({ ...project, name }));
+              }}
+              onDeleteProject={(id) => {
+                const project = live.find((x) => x.id === id);
+                if (project) void putProject({ ...project, deleted: true });
+              }}
+              onRename={(id, title) => {
+                const s = visible.find((x) => x.id === id);
+                if (!s) return;
+                const root = idx.byId.get(s.rootNodeId);
+                if (root && root.title === s.title) void putNode({ ...root, title });
+                void putSession({ ...s, title });
+              }}
+              onDelete={(id) => {
+                const s = visible.find((x) => x.id === id);
+                if (!s) return;
+                void putSession({ ...s, deleted: true }).then(() => closeSessionTabs(id));
+              }}
+              onArrangeProjects={(ids) => {
+                ids.forEach((id, order) => {
+                  const project = live.find((x) => x.id === id);
+                  if (project && project.order !== order) void putProject({ ...project, order });
+                });
+              }}
+              onArrangeSessions={(projectId, ids) => {
+                ids.forEach((id, order) => {
+                  const s = visible.find((x) => x.id === id);
+                  if (s && (s.order !== order || s.projectId !== projectId)) void putSession({ ...s, order, projectId });
+                });
+              }}
+              onPush={() => void runSync('push')}
+              onSettings={() => setShowSettings(true)}
+            />
+          </div>
+        </div>
+        {openingPdf && (
+          <OpenPdf
+            onClose={() => setOpeningPdf(null)}
+            onOpen={(doc) => {
+              setOpeningPdf(null);
+              void createSession(openingPdf.projectId, doc).then(made);
+            }}
+          />
+        )}
+        {showSettings && <Settings onClose={() => setShowSettings(false)} onPull={() => void runSync('pull')} onPush={() => void runSync('push')} syncStatus={syncStatus} />}
+      </div>
+    );
+  }
   if (!workspace) return <div className="loading">Loading…</div>;
 
 
@@ -579,7 +719,7 @@ export function App() {
 
   return (
     <WorkspaceCtx.Provider value={workspace}>
-      <div className={atHome ? 'app pinned home' : tabbed ? 'app tabbed' : pinned ? 'app pinned' : 'app'} style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}>
+      <div className={tabbed ? 'app tabbed' : pinned ? 'app pinned' : 'app'} style={{ '--sidebar-w': `${sidebarWidth}px` } as React.CSSProperties}>
         {/* The top strip runs the width of the window, as a browser's does; the window's own buttons sit at its start. */}
         <header className="topbar">
           {!tabbed && <button className="btn menu" aria-expanded={peek} onClick={() => setPeek((v) => !v)}>
@@ -615,25 +755,9 @@ export function App() {
           )}
         </header>
         <div className="shell">
-        {(!tabbed || atHome) && <div className="sidebar-slot">
+        {!tabbed && <div className="sidebar-slot">
           <Sidebar
-            home={atHome}
-            onOpenProject={
-              atHome
-                ? (projectId) => {
-                    const project = (projects ?? []).find((p) => p.id === projectId);
-                    if (!project) return;
-                    const mine = visible.filter((s) => s.projectId === projectId).sort((a, b) => b.updatedAt - a.updatedAt);
-                    void (async () => {
-                      // As it was last left; a project never opened this way starts with its few most recent sessions.
-                      const last: string[] = await lastOpenIn(project.name).catch(() => []);
-                      const open = mine.filter((s) => last.includes(s.id));
-                      for (const s of open.length ? open : mine.slice(0, 5)) await openSessionTab(s.id, project.name);
-                    })();
-                  }
-                : undefined
-            }
-            pinned={atHome || pinned}
+            pinned={pinned}
             peek={peek}
             onPin={(v) => {
               setPinned(v);
@@ -692,9 +816,9 @@ export function App() {
           />
         </div>}
         {pinned && !tabbed && <Handle label="Resize sidebar" min={200} max={480} onChange={setSidebarWidth} />}
-        {!atHome && <main className="main">
+        <main className="main">
           <Columns />
-        </main>}
+        </main>
         {raindrop && (
           <RaindropPanel
             onClose={() => setRaindrop(false)}

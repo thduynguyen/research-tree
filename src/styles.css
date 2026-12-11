@@ -655,6 +655,24 @@ body.resizing-x webview, body.resizing-x iframe, body.resizing-y webview, body.r
 
 /* Home, in the browser itself: the list of projects and sessions is the whole page. */
 .app.home .topbar { display: none; }
+.app.home.panel .shell { padding: 0; }
+.app.home.panel .sidebar-slot, .app.home.panel.pinned .sidebar-slot { width: 100%; }
+.app.home.panel .sidebar { border: 0; border-radius: 0; }
+.library .lib-title { flex: 1; min-width: 0; padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.library .lib-project { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.library .tree-row.project > .tree-label { cursor: pointer; }
+.library .tree-row.project .count { margin-left: 6px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.library .tree-row.project:hover .row-actions, .library .tree-row.project:focus-within .row-actions, .library .tree-row.project.busy .row-actions { display: flex; gap: 2px; }
+.library .tree-row.project .btn { min-height: 22px; padding: 0 8px; font-size: 12px; }
+.library .tree-row[draggable="true"] { cursor: grab; }
+.library .tree-row.dragging { opacity: 0.4; }
+.library .tree-row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.library .tree-row.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.library .tree-row.drop-into { background: var(--chrome-hover); box-shadow: inset 0 0 0 2px var(--accent); }
+.library .open-dot { flex: none; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); }
+.library .lib-add { display: flex; align-items: center; gap: 10px; min-height: 24px; padding-left: 22px; font-size: 12.5px; color: var(--muted); }
+.library .lib-add .link { color: var(--muted); }
+.library .lib-add .link:hover { color: var(--ink); }
 .app.home .shell { justify-content: center; padding: 28px 16px; }
 .app.home .sidebar-slot, .app.home.pinned .sidebar-slot { width: min(620px, 100%); }
 .app.home .sidebar { position: static; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 12px; box-shadow: none; transform: none; }

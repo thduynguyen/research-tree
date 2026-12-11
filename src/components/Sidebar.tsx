@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Project, Session, TreeNode } from '../types';
+import { projectsInOrder, sessionsInOrder } from '../order';
 import { useWorkspace } from '../workspace';
 import { IconButton } from './Icon';
 
@@ -99,10 +100,6 @@ interface Props {
   onVsCode?: (projectId?: string) => void;
   /** Opens a terminal in the project's folder; absent when no local server offers one. */
   onTerminal?: (projectId?: string) => void;
-  /** Opens the project's sessions as a group of tabs, as it was last left; only where sessions are one to a tab. */
-  onOpenProject?: (projectId: string) => void;
-  /** Home, the page that is only this list: it has no panel to pin or hide. */
-  home?: boolean;
   /** Creates the project and returns its id. */
   onNewProject: (name: string) => string;
   onMoveSession: (sessionId: string, projectId?: string) => void;
@@ -122,7 +119,7 @@ const glyphs = {
 };
 
 /** What a session starts on, at a glance: its site's own icon for a web page, else a sign for its kind. */
-function SessionIcon({ node }: { node?: TreeNode }) {
+export function SessionIcon({ node }: { node?: TreeNode }) {
   const [failed, setFailed] = useState(false);
   let site = '';
   try {
@@ -177,7 +174,7 @@ export function Sidebar(p: Props) {
   }, [moving]);
   const shown = p.pinned || p.peek;
 
-  const projects = [...p.projects].sort((a, b) => a.name.localeCompare(b.name));
+  const projects = projectsInOrder(p.projects);
   const projectOf = (s: Session) => (projects.some((pr) => pr.id === s.projectId) ? s.projectId! : NONE);
 
   // The panel shows the project of the session on screen, and follows it when
@@ -189,9 +186,7 @@ export function Sidebar(p: Props) {
   const shownId = project ? project.id : NONE;
   const projectName = project?.name ?? 'No project';
 
-  const sessions = ws.sessions
-    .filter((s) => !s.deleted && projectOf(s) === shownId)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const sessions = sessionsInOrder(ws.sessions.filter((s) => !s.deleted && projectOf(s) === shownId));
 
   const confirm = (id: string, what: string, onYes: () => void): ReactNode =>
     confirming === id ? (
@@ -384,18 +379,13 @@ export function Sidebar(p: Props) {
                   <option value={NONE}>No project</option>
                 </select>
                 {confirming !== shownId && <IconButton icon="plus" label="New project" onClick={() => setNaming('')} />}
-                {project && p.onOpenProject && confirming !== shownId && (
-                  <button className="btn" title={`Open ${project.name} as a group of tabs, as it was last left`} onClick={() => p.onOpenProject?.(project.id)}>
-                    Open
-                  </button>
-                )}
                 {project && confirm(project.id, `the project ${project.name}. Its sessions are kept, under No project`, () => p.onDeleteProject(project.id))}
-                {!p.home && <IconButton
+                <IconButton
                   icon="pin"
                   pressed={p.pinned}
                   label={p.pinned ? 'Unpin: hide this panel until the pointer is on its edge' : 'Pin: keep this panel open'}
                   onClick={() => p.onPin(!p.pinned)}
-                />}
+                />
               </>
             ) : (
               <form

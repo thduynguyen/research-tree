@@ -10,6 +10,91 @@ const api = (globalThis as any).chrome;
 /** Whether sessions are kept one to a tab: only as a page of the browser extension. */
 export const tabbed = typeof location !== 'undefined' && location.protocol === 'chrome-extension:' && !!api?.tabs;
 
+const asked = (name: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(name));
+
+/** Whether this page is the list at the side of the browser's window, rather than a tab. */
+export const inPanel = tabbed && asked('panel') !== null;
+
+/** A page the reader asked, from the toolbar, to read as a session in this tab: its address and title. */
+export const pageToOpen = (): { url: string; title: string } | null => {
+  const url = tabbed ? asked('open') : null;
+  return url && /^https?:/.test(url) ? { url, title: asked('t') ?? '' } : null;
+};
+
+/** Shows a session in this tab, in place of what it shows now. */
+export const showHere = (id: string) => location.replace(`${page()}?s=${encodeURIComponent(id)}`);
+
+/** The name of the group this tab is in, if it is in a named one. */
+export async function groupOfThisTab(): Promise<string> {
+  const me = await api.tabs.getCurrent();
+  if (!me || (me.groupId ?? -1) === -1) return '';
+  return (await api.tabGroups.get(me.groupId).catch(() => null))?.title ?? '';
+}
+
+/** Goes to another tab that already shows a session; false when there is none. */
+export async function goToTabOf(id: string): Promise<boolean> {
+  const me = await api.tabs.getCurrent();
+  const tabs: any[] = await api.tabs.query({});
+  const tab = tabs.find((t) => sessionOf(t) === id && t.id !== me?.id);
+  if (!tab) return false;
+  await api.tabs.update(tab.id, { active: true });
+  await api.windows.update(tab.windowId, { focused: true });
+  return true;
+}
+
+/** Closes the tabs that show a session (it was deleted). */
+export async function closeSessionTabs(id: string): Promise<void> {
+  const tabs: any[] = await api.tabs.query({});
+  const mine = tabs.filter((t) => sessionOf(t) === id).map((t) => t.id);
+  if (mine.length) await api.tabs.remove(mine).catch(() => undefined);
+}
+
+/** Gives the groups of tabs named after a project its new name. */
+export async function renameGroups(was: string, now: string): Promise<void> {
+  const groups: any[] = await api.tabGroups.query({ title: was }).catch(() => []);
+  for (const g of groups) await api.tabGroups.update(g.id, { title: now }).catch(() => undefined);
+}
+
+/** Tells which sessions have a tab open, now and whenever that changes. Returns what stops the telling. */
+export function watchOpen(heard: (open: Set<string>) => void): () => void {
+  let stopped = false;
+  const look = async () => {
+    const tabs: any[] = await api.tabs.query({});
+    if (!stopped) heard(new Set(tabs.map(sessionOf).filter((id): id is string => !!id)));
+  };
+  const changed = (_id: number, change: { url?: string }) => void (change.url !== undefined && look());
+  const any = () => void look();
+  api.tabs.onUpdated.addListener(changed);
+  api.tabs.onRemoved.addListener(any);
+  api.tabs.onCreated.addListener(any);
+  void look();
+  return () => {
+    stopped = true;
+    api.tabs.onUpdated.removeListener(changed);
+    api.tabs.onRemoved.removeListener(any);
+    api.tabs.onCreated.removeListener(any);
+  };
+}
+
+/**
+ * What the reader asked for from the toolbar button's menu, for the list at the side to show
+ * ('settings'). The extension leaves the word; the list takes it, once.
+ */
+export function watchAsked(heard: (what: string) => void): () => void {
+  const store = api.storage?.session;
+  if (!store) return () => undefined;
+  const take = async () => {
+    const { panelAsk } = await store.get('panelAsk');
+    if (!panelAsk) return;
+    await store.remove('panelAsk');
+    heard(String(panelAsk));
+  };
+  const changed = (change: Record<string, unknown>, area: string) => void (area === 'session' && change.panelAsk && take());
+  api.storage.onChanged.addListener(changed);
+  void take();
+  return () => api.storage.onChanged.removeListener(changed);
+}
+
 /** The session this tab was opened for, if any. */
 export const sessionInAddress = (): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('s'));
 
@@ -46,7 +131,8 @@ export async function openSessionTab(id: string, project?: string): Promise<void
     await api.tabs.update(tab.id, { active: true });
     await api.windows.update(tab.windowId, { focused: true });
   } else {
-    const me = await api.tabs.getCurrent();
+    // Beside this tab; from the list at the side of the window, which is no tab, beside the tab in use.
+    const me = (await api.tabs.getCurrent()) ?? (await api.tabs.query({ active: true, currentWindow: true }))[0];
     tab = await api.tabs.create({ url: `${page()}?s=${encodeURIComponent(id)}`, ...(me ? { index: me.index + 1, windowId: me.windowId } : {}) });
   }
   if (project && tab) await file(tab, project).catch(() => undefined);

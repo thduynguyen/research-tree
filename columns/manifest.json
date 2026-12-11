@@ -9,7 +9,7 @@
     "128": "icon128.png"
   },
   "action": {
-    "default_title": "Open Research Tree"
+    "default_title": "Read this page in Research Tree (right-click for the list of sessions)"
   },
   "background": {
     "service_worker": "background.js"
@@ -19,7 +19,8 @@
     "contextMenus",
     "tabGroups",
     "storage",
-    "tabs"
+    "tabs",
+    "sidePanel"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -39,5 +40,8 @@
       "run_at": "document_start",
       "world": "MAIN"
     }
-  ]
+  ],
+  "side_panel": {
+    "default_path": "app/index.html?panel=1"
+  }
 }
