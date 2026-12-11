@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createSession, db, putNode, putProject, putSession, uid } from '../db';
 import { projectsInOrder } from '../order';
-import { NO_PROJECT, closeSessionTabs, openList, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
+import { NO_PROJECT, closeSessionTabs, openList, pictureOf, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
 import { pdfUrlOf } from '../text';
 import type { Session } from '../types';
 
@@ -19,6 +19,16 @@ const LAST = 'rt.lastProject';
 export function AddPage() {
   const [tab, setTab] = useState<Tab | null | undefined>();
   useEffect(() => void tabInUse().then(setTab, () => setTab(null)), []);
+  // A picture of the page: taken now for a page of the web, and the one kept (on this device) for a session.
+  const [cover, setCover] = useState('');
+  useEffect(() => {
+    if (!tab) return;
+    if (tab.session) void db.meta.get(`cover:${tab.session}`).then((kept) => setCover(typeof kept?.value === 'string' ? kept.value : ''));
+    else if (/^https?:/.test(tab.url)) void pictureOf(tab.windowId).then(setCover);
+  }, [tab]);
+  const groups = useLiveQuery(() => db.groups.toArray(), []);
+  const [favorite, setFavorite] = useState<boolean | null>(null);
+  const [pinned, setPinned] = useState<boolean | null>(null);
   const sessions = useLiveQuery(() => db.sessions.toArray(), []);
   const nodes = useLiveQuery(() => db.nodes.filter((n) => n.parentId === null).toArray(), []);
   const all = useLiveQuery(() => db.projects.toArray(), []);
@@ -32,7 +42,7 @@ export function AddPage() {
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
 
-  if (tab === undefined || !sessions || !nodes || !all) return <div className="add-page"><p className="hint">Loading…</p></div>;
+  if (tab === undefined || !sessions || !nodes || !all || !groups) return <div className="add-page"><p className="hint">Loading…</p></div>;
   const projects = projectsInOrder(all.filter((p) => !p.deleted));
   const live = sessions.filter((s) => !s.deleted);
   const list = (ask?: string) => tab && void openList(tab.windowId, ask).then(() => window.close());
@@ -58,6 +68,7 @@ export function AddPage() {
     note: { value: string; blur?: () => void };
     pick: string;
     onPick: (id: string) => void;
+    marks: { favorite: boolean; pinned: boolean; set?: (change: { favorite?: boolean; pinned?: boolean }) => void; saved?: number };
     foot: ReactNode;
     onSubmit: () => void;
   }) => {
@@ -89,7 +100,7 @@ export function AddPage() {
           </button>
         </header>
         <div className="fields">
-          <div className="cover">{icon && <img alt="" src={icon} onError={(e) => (e.currentTarget.style.display = 'none')} />}</div>
+          <div className={cover ? 'cover picture' : 'cover'}>{cover ? <img alt="" src={cover} /> : icon && <img alt="" src={icon} onError={(e) => (e.currentTarget.style.display = 'none')} />}</div>
           <div className="head">
             {o.name ? (
               <textarea className="title" aria-label="Title" rows={1} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} onBlur={o.name.blur} />
@@ -115,6 +126,16 @@ export function AddPage() {
               <input id="ap-url" readOnly value={o.address} title={o.address} onFocus={(e) => e.currentTarget.select()} />
             </>
           )}
+          <span />
+          <div className="marks">
+            <button type="button" className={o.marks.favorite ? 'ap-mark on fav' : 'ap-mark'} disabled={!o.marks.set} aria-pressed={o.marks.favorite} title={o.marks.favorite ? 'A favorite: press to unmark' : 'Mark as a favorite'} aria-label="Favorite" onClick={() => o.marks.set?.({ favorite: !o.marks.favorite })}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill={o.marks.favorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><path d="M8 13S2.5 9.7 2.5 6.2A2.7 2.7 0 018 5a2.7 2.7 0 015.5 1.2C13.5 9.7 8 13 8 13z" /></svg>
+            </button>
+            <button type="button" className={o.marks.pinned ? 'ap-mark on' : 'ap-mark'} disabled={!o.marks.set} aria-pressed={o.marks.pinned} title={o.marks.pinned ? 'Pinned: opens whenever its project is opened. Press to unpin' : 'Pin: open it whenever its project is opened'} aria-label="Pin" onClick={() => o.marks.set?.({ pinned: !o.marks.pinned })}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill={o.marks.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2h4l-.5 4.5L12 9H4l2.5-2.5L6 2zM8 9v5" /></svg>
+            </button>
+            {o.marks.saved && <span className="saved">Saved {new Date(o.marks.saved).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>}
+          </div>
         </div>
         {picking && (() => {
           const asked = query.trim();
@@ -163,7 +184,15 @@ export function AddPage() {
                   </button>
                 )}
                 {(!asked || NO_PROJECT.toLowerCase().includes(asked.toLowerCase())) && row('', NO_PROJECT)}
-                {found.map((p) => row(p.id, p.name, <small>{live.filter((x) => x.projectId === p.id).length}</small>))}
+                {[{ id: '', name: 'Projects' }, ...groups.filter((g) => !g.deleted).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.createdAt - b.createdAt)].map((g) => {
+                  const under = found.filter((p) => (groups.some((x) => !x.deleted && x.id === p.groupId) ? p.groupId : '') === g.id);
+                  return under.length ? (
+                    <div key={g.id || 'first'} role="group" aria-label={g.name}>
+                      <div className="ap-heading">{g.name}</div>
+                      {under.map((p) => row(p.id, p.name, <small>{live.filter((x) => x.projectId === p.id).length}</small>))}
+                    </div>
+                  ) : null;
+                })}
               </div>
             </div>
           );
@@ -213,6 +242,11 @@ export function AddPage() {
         setProjectId(id);
         if (id !== NEW) void save({ projectId: id || undefined });
       },
+      marks: { favorite: favorite ?? !!shown.favorite, pinned: pinned ?? !!shown.pinned, saved: shown.createdAt, set: (change) => {
+        if (change.favorite !== undefined) setFavorite(change.favorite);
+        if (change.pinned !== undefined) setPinned(change.pinned);
+        void save(change);
+      } },
       onSubmit: () => void done(),
       foot: (
         <>
@@ -257,7 +291,8 @@ export function AddPage() {
       }
       const into = await chosen(pick);
       const made = await createSession(into, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: name.trim() || 'Web page', web: { url: tab.url } });
-      await putSession({ ...made, source: tab.url, description: note?.trim() || undefined });
+      await putSession({ ...made, source: tab.url, description: note?.trim() || undefined, favorite: favorite || undefined, pinned: pinned || undefined });
+      if (cover) await db.meta.put({ key: `cover:${made.id}`, value: cover });
       localStorage.setItem(LAST, into ?? '');
       await showInTab(tab.id, made.id);
       window.close();
@@ -269,6 +304,12 @@ export function AddPage() {
       note: { value: note ?? (same ? same.description ?? '' : '') },
       pick,
       onPick: same ? () => undefined : setProjectId,
+      marks: same
+        ? { favorite: !!same.favorite, pinned: !!same.pinned, saved: same.createdAt }
+        : { favorite: !!favorite, pinned: !!pinned, set: (change) => {
+            if (change.favorite !== undefined) setFavorite(change.favorite);
+            if (change.pinned !== undefined) setPinned(change.pinned);
+          } },
       onSubmit: () => !busy && void add(),
       foot: (
         <>

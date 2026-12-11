@@ -61,7 +61,7 @@ export function folderFiles(dump: DbDump): Record<string, string> {
 
   const idx = buildIndex(dump.nodes, dump.messages, dump.highlights);
   const files: Record<string, string> = {
-    [INDEX]: JSON.stringify({ version: 1, projects: byIdOrder(dump.projects ?? []), sessions: byIdOrder(dump.sessions), rest: sorted(rest) }, null, 1),
+    [INDEX]: JSON.stringify({ version: 1, ...(dump.groups?.length ? { groups: byIdOrder(dump.groups) } : {}), projects: byIdOrder(dump.projects ?? []), sessions: byIdOrder(dump.sessions), rest: sorted(rest) }, null, 1),
   };
   for (const s of live) {
     const folder = sessionFolder(s, dump);
@@ -75,8 +75,8 @@ export function folderFiles(dump: DbDump): Record<string, string> {
 /** Puts the files back together. Returns null when the folder holds no records yet. */
 export function dumpFromFiles(files: Record<string, string>): DbDump | null {
   if (!files[INDEX]) return null;
-  const index = JSON.parse(files[INDEX]) as { projects?: DbDump['projects']; sessions?: Session[]; rest?: Partial<SessionFile> };
-  const dump: DbDump = { version: 1, projects: index.projects ?? [], sessions: index.sessions ?? [], nodes: [], messages: [], highlights: [] };
+  const index = JSON.parse(files[INDEX]) as { groups?: DbDump['groups']; projects?: DbDump['projects']; sessions?: Session[]; rest?: Partial<SessionFile> };
+  const dump: DbDump = { version: 1, groups: index.groups ?? [], projects: index.projects ?? [], sessions: index.sessions ?? [], nodes: [], messages: [], highlights: [] };
   const add = (file: Partial<SessionFile>) => {
     dump.nodes.push(...(file.nodes ?? []));
     dump.messages.push(...(file.messages ?? []));

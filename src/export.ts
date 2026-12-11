@@ -14,6 +14,7 @@ function mergeById<T extends { id: string; updatedAt: number }>(a: T[], b: T[]):
 export function mergeDumps(a: DbDump, b: DbDump): DbDump {
   return {
     version: 1,
+    groups: mergeById(a.groups ?? [], b.groups ?? []),
     projects: mergeById(a.projects ?? [], b.projects ?? []),
     highlights: mergeById(a.highlights ?? [], b.highlights ?? []),
     sessions: mergeById(a.sessions, b.sessions),

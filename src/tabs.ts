@@ -8,7 +8,7 @@
 const api = (globalThis as any).chrome;
 
 /** The name of the group of tabs that holds the sessions of no project. */
-export const NO_PROJECT = 'No project';
+export const NO_PROJECT = 'Unsorted';
 
 /** Whether sessions are kept one to a tab: only as a page of the browser extension. */
 export const tabbed = typeof location !== 'undefined' && location.protocol === 'chrome-extension:' && !!api?.tabs;
@@ -27,6 +27,34 @@ export async function tabInUse(): Promise<{ id: number; windowId: number; url: s
   if (!tab) return null;
   const group = (tab.groupId ?? -1) === -1 ? '' : ((await api.tabGroups.get(tab.groupId).catch(() => null))?.title ?? '');
   return { id: tab.id, windowId: tab.windowId, url: tab.url ?? '', title: tab.title ?? '', group, session: sessionOf(tab) };
+}
+
+/**
+ * A small picture of what a window's tab in use shows, as the address of an image; '' when it
+ * cannot be taken (a page of the browser's own).
+ */
+export async function pictureOf(windowId: number): Promise<string> {
+  try {
+    const shot: string = await api.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 80 });
+    const img = new Image();
+    await new Promise((done, fail) => {
+      img.onload = done;
+      img.onerror = fail;
+      img.src = shot;
+    });
+    // The top of the page, cut to the shape of the frame it is shown in, at twice its size.
+    const [w, h] = [224, 192];
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (img.naturalWidth - w / scale) / 2, 0, w / scale, h / scale, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', 0.75);
+  } catch {
+    return '';
+  }
 }
 
 /** Shows a session in a tab, after what the tab shows now: Back returns to that. */

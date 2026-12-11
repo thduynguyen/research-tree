@@ -10,7 +10,20 @@ export interface Project {
   id: string;
   name: string;
   deleted?: boolean;
-  /** Its place in the list of projects, when the reader has arranged them; otherwise by name. */
+  /** Its place among the projects of its group, when the reader has arranged them; otherwise by name. */
+  order?: number;
+  /** The group of projects it is listed under; absent for the first, unnamed group. */
+  groupId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** A heading in the list of projects, with the projects the reader has put under it. */
+export interface ProjectGroup {
+  id: string;
+  name: string;
+  deleted?: boolean;
+  /** Its place among the groups. */
   order?: number;
   createdAt: number;
   updatedAt: number;
@@ -29,6 +42,12 @@ export interface Session {
   source?: string;
   /** What the reader wrote about it when adding it. */
   description?: string;
+  /** Marked by the reader as one to find again. */
+  favorite?: boolean;
+  /** Opened whenever its project is opened as a group of tabs. */
+  pinned?: boolean;
+  /** Deleted, and then cleared from the trash: no longer listed anywhere. */
+  purged?: boolean;
   /** Removed because its tab went back to its page before anything was done in it: it returns if the tab does. */
   left?: boolean;
   /** Set when this session was made by re-rooting a pane of another session. */
@@ -173,6 +192,8 @@ export interface DbDump {
   version: 1;
   /** Absent in dumps written before projects existed. */
   projects?: Project[];
+  /** Absent in dumps written before projects could be grouped. */
+  groups?: ProjectGroup[];
   /** Absent in dumps written before the PDF reader existed. */
   highlights?: Highlight[];
   sessions: Session[];

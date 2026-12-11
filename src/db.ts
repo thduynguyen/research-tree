@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { DbDump, DocRef, Highlight, Message, Project, Session, TreeNode } from './types';
+import type { DbDump, DocRef, Highlight, Message, Project, ProjectGroup, Session, TreeNode } from './types';
 
 /** A PDF kept on this device only: the bytes, and the text of each page for the model. */
 export interface StoredFile {
@@ -16,6 +16,7 @@ class ResearchDb extends Dexie {
   projects!: Table<Project, string>;
   highlights!: Table<Highlight, string>;
   files!: Table<StoredFile, string>;
+  groups!: Table<ProjectGroup, string>;
 
   constructor() {
     super('research-tree');
@@ -27,6 +28,7 @@ class ResearchDb extends Dexie {
     });
     this.version(2).stores({ projects: 'id' });
     this.version(3).stores({ highlights: 'id, nodeId', files: 'fingerprint' });
+    this.version(4).stores({ groups: 'id' });
   }
 }
 
@@ -46,6 +48,11 @@ export async function putSession(s: Session) {
 export async function putProject(p: Project) {
   await db.projects.put({ ...p, updatedAt: Date.now() });
   // Not awaited: the record is saved, and the caller should not wait on the "unpushed" flag.
+  void markDirty();
+}
+
+export async function putGroup(g: ProjectGroup) {
+  await db.groups.put({ ...g, updatedAt: Date.now() });
   void markDirty();
 }
 
@@ -98,18 +105,20 @@ export async function leaveIfUntouched(id: string): Promise<void> {
 }
 
 export async function dumpDb(): Promise<DbDump> {
-  const [projects, highlights, sessions, nodes, messages] = await Promise.all([
+  const [groups, projects, highlights, sessions, nodes, messages] = await Promise.all([
+    db.groups.toArray(),
     db.projects.toArray(),
     db.highlights.toArray(),
     db.sessions.toArray(),
     db.nodes.toArray(),
     db.messages.toArray(),
   ]);
-  return { version: 1, projects, highlights, sessions, nodes, messages };
+  return { version: 1, groups, projects, highlights, sessions, nodes, messages };
 }
 
 export async function loadDump(dump: DbDump) {
-  await db.transaction('rw', [db.projects, db.highlights, db.sessions, db.nodes, db.messages], async () => {
+  await db.transaction('rw', [db.groups, db.projects, db.highlights, db.sessions, db.nodes, db.messages], async () => {
+    await db.groups.bulkPut(dump.groups ?? []);
     await db.projects.bulkPut(dump.projects ?? []);
     await db.highlights.bulkPut(dump.highlights ?? []);
     await db.sessions.bulkPut(dump.sessions);

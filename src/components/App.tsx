@@ -2,7 +2,7 @@ import { setTabIcon } from '../tabIcon';
 import { NO_PROJECT, closeSessionTabs, fileThisTab, inPanel, openSessionTab, renameGroups, sessionInAddress, tabbed, watchAsked, watchGroup, watchLeft, watchOpen } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createSession, db, leaveIfUntouched, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
+import { createSession, db, leaveIfUntouched, putGroup, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
 import { getSettings, useSettings } from '../settings';
 import { sessionsInOrder } from '../order';
 import { connectToHost, openInVsCode, gitSave, gitState, hasFolder, syncFolder, type GitState } from '../folder';
@@ -78,6 +78,7 @@ export function App() {
   const shown = usePageShown();
   const sessions = useTable(() => db.sessions.toArray(), shown);
   const projects = useTable(() => db.projects.toArray(), shown);
+  const groups = useTable(() => db.groups.toArray(), shown);
   const nodes = useTable(() => db.nodes.toArray(), shown);
   const messages = useTable(() => db.messages.toArray(), shown);
   const highlights = useTable(() => db.highlights.toArray(), shown);
@@ -579,8 +580,12 @@ export function App() {
   // Home, as a tab or as the list at the side of the browser's window: every project and session,
   // and no session of its own.
   if (atHome) {
-    if (!sessions || !nodes || !projects) return <div className="loading">Loading…</div>;
+    if (!sessions || !nodes || !projects || !groups) return <div className="loading">Loading…</div>;
     const live = projects.filter((p) => !p.deleted);
+    const liveGroups = groups.filter((g) => !g.deleted);
+    // Deleted sessions wait in the trash for 30 days; one that only left with its tab was never kept.
+    const since = Date.now() - 30 * 24 * 3600 * 1000;
+    const trash = sessions.filter((s) => s.deleted && !s.left && !s.purged && s.updatedAt > since && idx.byId.has(s.rootNodeId)).sort((a, b) => b.updatedAt - a.updatedAt);
     const nameOf = (projectId?: string) => live.find((p) => p.id === projectId)?.name;
     const openTab = (s: { id: string; projectId?: string }) => void openSessionTab(s.id, nameOf(s.projectId) ?? NO_PROJECT);
     const made = (s: { id: string; projectId?: string }) => openTab(s);
@@ -589,8 +594,10 @@ export function App() {
         <div className="shell">
           <div className="sidebar-slot">
             <Library
+              groups={liveGroups}
               projects={live}
               sessions={visible}
+              trash={trash}
               rootOf={(s) => idx.byId.get(s.rootNodeId)}
               open={openTabs}
               dirty={dirty}
@@ -602,24 +609,57 @@ export function App() {
                 if (s) openTab(s);
               }}
               onOpenProject={(projectId) => {
-                // Every session of the project (or of none), each in its tab, in the project's group.
+                // The project's pinned sessions, or all of them when none is pinned, each in its tab, in the project's group.
                 const name = projectId ? nameOf(projectId) : NO_PROJECT;
                 if (!name) return;
                 const mine = sessionsInOrder(visible.filter((s) => (nameOf(s.projectId) ? s.projectId : '') === projectId));
+                const pinned = mine.filter((s) => s.pinned);
                 void (async () => {
-                  for (const s of mine) await openSessionTab(s.id, name);
+                  for (const s of pinned.length ? pinned : mine) await openSessionTab(s.id, name);
                 })();
               }}
               onNew={(projectId) => void createSession(projectId).then(made)}
               onOpenPdf={(projectId) => setOpeningPdf({ projectId })}
               onWeb={(projectId) => void createSession(projectId, undefined, { title: 'Web page', web: { url: '' } }).then(made)}
-              onNewProject={(name) => {
+              onNewProject={(name, groupId) => {
+                if (name === NO_PROJECT || live.some((p) => p.name === name)) return;
                 const t = Date.now();
-                const id = uid();
-                // After the projects already arranged, if any are.
-                const order = live.some((p) => p.order !== undefined) ? Math.max(...live.map((p) => p.order ?? -1)) + 1 : undefined;
-                void putProject({ id, name, order, createdAt: t, updatedAt: t });
-                return id;
+                // After the projects of its group already arranged, if any are.
+                const beside = live.filter((p) => (liveGroups.some((g) => g.id === p.groupId) ? p.groupId : undefined) === groupId);
+                const order = beside.some((p) => p.order !== undefined) ? Math.max(...beside.map((p) => p.order ?? -1)) + 1 : undefined;
+                void putProject({ id: uid(), name, order, groupId, createdAt: t, updatedAt: t });
+              }}
+              onNewGroup={(name) => {
+                const t = Date.now();
+                void putGroup({ id: uid(), name, order: Math.max(-1, ...liveGroups.map((g) => g.order ?? -1)) + 1, createdAt: t, updatedAt: t });
+              }}
+              onRenameGroup={(id, name) => {
+                const group = liveGroups.find((g) => g.id === id);
+                if (group && group.name !== name) void putGroup({ ...group, name });
+              }}
+              onDeleteGroup={(id) => {
+                const group = liveGroups.find((g) => g.id === id);
+                if (!group) return;
+                // Its projects go to the first, unnamed group.
+                for (const project of live.filter((x) => x.groupId === id)) void putProject({ ...project, groupId: undefined, order: undefined });
+                void putGroup({ ...group, deleted: true });
+              }}
+              onArrangeGroups={(ids) => {
+                ids.forEach((id, order) => {
+                  const group = liveGroups.find((g) => g.id === id);
+                  if (group && group.order !== order) void putGroup({ ...group, order });
+                });
+              }}
+              onChange={(id, change) => {
+                const s = visible.find((x) => x.id === id);
+                if (s) void putSession({ ...s, ...change });
+              }}
+              onRestore={(id) => {
+                const s = sessions.find((x) => x.id === id);
+                if (s) void putSession({ ...s, deleted: false });
+              }}
+              onPurge={(ids) => {
+                for (const s of sessions.filter((x) => ids.includes(x.id) && x.deleted)) void putSession({ ...s, purged: true });
               }}
               onRenameProject={(id, name) => {
                 const project = live.find((x) => x.id === id);
@@ -643,10 +683,10 @@ export function App() {
                 if (!s) return;
                 void putSession({ ...s, deleted: true }).then(() => closeSessionTabs(id));
               }}
-              onArrangeProjects={(ids) => {
+              onArrangeProjects={(groupId, ids) => {
                 ids.forEach((id, order) => {
                   const project = live.find((x) => x.id === id);
-                  if (project && project.order !== order) void putProject({ ...project, order });
+                  if (project && (project.order !== order || project.groupId !== groupId)) void putProject({ ...project, order, groupId });
                 });
               }}
               onArrangeSessions={(projectId, ids) => {
