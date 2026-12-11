@@ -195,16 +195,12 @@ export function Library(p: Props) {
               <span className="count">{sessions.length}</span>
             </button>
           )}
-          {project && (
-            <span className="row-actions">
-              {confirming !== id && sessions.length > 0 && (
-                <button className="btn" title={`Open ${name} as a group of tabs, as it was last left`} onClick={() => p.onOpenProject(id)}>
-                  Open
-                </button>
-              )}
-              {confirm(id, `the project ${name}. Its sessions are kept, under No project`, () => p.onDeleteProject(id))}
-            </span>
+          {confirming !== id && sessions.length > 0 && (
+            <button className="btn open-all" title={`Open every session of ${name}, each in its tab, as a group of tabs`} onClick={() => p.onOpenProject(id)}>
+              Open
+            </button>
           )}
+          {project && <span className="row-actions">{confirm(id, `the project ${name}. Its sessions are kept, under No project`, () => p.onDeleteProject(id))}</span>}
         </div>
         {open && sessions.map(sessionRow)}
         {open && (

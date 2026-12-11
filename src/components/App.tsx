@@ -1,9 +1,10 @@
 import { setTabIcon } from '../tabIcon';
-import { closeSessionTabs, fileThisTab, goToTabOf, groupOfThisTab, inPanel, lastOpenIn, openSessionTab, pageToOpen, renameGroups, sessionInAddress, showHere, tabbed, watchAsked, watchGroup, watchOpen } from '../tabs';
+import { NO_PROJECT, closeSessionTabs, fileThisTab, goToTabOf, groupOfThisTab, inPanel, openSessionTab, pageToOpen, renameGroups, sessionInAddress, showHere, tabbed, watchAsked, watchGroup, watchOpen } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSession, db, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
 import { getSettings, useSettings } from '../settings';
+import { sessionsInOrder } from '../order';
 import { connectToHost, openInVsCode, gitSave, gitState, hasFolder, syncFolder, type GitState } from '../folder';
 import { pull, push } from '../sync';
 import { pdfUrlOf } from '../text';
@@ -135,8 +136,9 @@ export function App() {
   }, [atHome, session?.title, reading, !sessions || !nodes]);
   // The tab sits in the group of tabs named after its session's project.
   useEffect(() => {
-    if (tabbed && !atHome && projectName) void fileThisTab(projectName);
-  }, [atHome, projectName, session?.id]);
+    // A session of no project sits in a group of its own name, with the others of no project.
+    if (tabbed && !atHome && projects && session) void fileThisTab(projectName ?? NO_PROJECT);
+  }, [atHome, projectName, session?.id, !projects]);
   // And the other way: a tab moved to a group of another name moves its session to the project of
   // that name (made if there is none), and a group given a new name renames its project. A tab
   // taken out of its group changes nothing: its session stays in its project.
@@ -149,6 +151,8 @@ export function App() {
         const s = await db.sessions.get(id);
         if (!s || s.deleted) return;
         const all = (await db.projects.toArray()).filter((p) => !p.deleted);
+        // The group of the sessions of no project: the session leaves its project.
+        if (title === NO_PROJECT) return s.projectId && all.some((p) => p.id === s.projectId) ? putSession({ ...s, projectId: undefined }) : undefined;
         const named = all.find((p) => p.name === title);
         const mine = all.find((p) => p.id === s.projectId);
         if (named) return named.id === s.projectId ? undefined : putSession({ ...s, projectId: named.id });
@@ -178,7 +182,7 @@ export function App() {
     void navigator.locks.request('rt-projects', async () => {
       const name = await groupOfThisTab().catch(() => '');
       let projectId: string | undefined;
-      if (name) {
+      if (name && name !== NO_PROJECT) {
         projectId = (await db.projects.toArray()).find((p) => !p.deleted && p.name === name)?.id;
         if (!projectId) {
           const t = Date.now();
@@ -603,7 +607,7 @@ export function App() {
     if (!sessions || !nodes || !projects) return <div className="loading">Loading…</div>;
     const live = projects.filter((p) => !p.deleted);
     const nameOf = (projectId?: string) => live.find((p) => p.id === projectId)?.name;
-    const openTab = (s: { id: string; projectId?: string }) => void openSessionTab(s.id, nameOf(s.projectId));
+    const openTab = (s: { id: string; projectId?: string }) => void openSessionTab(s.id, nameOf(s.projectId) ?? NO_PROJECT);
     const made = (s: { id: string; projectId?: string }) => openTab(s);
     return (
       <div className={inPanel ? 'app pinned home panel' : 'app pinned home'}>
@@ -623,15 +627,12 @@ export function App() {
                 if (s) openTab(s);
               }}
               onOpenProject={(projectId) => {
-                const name = nameOf(projectId);
+                // Every session of the project (or of none), each in its tab, in the project's group.
+                const name = projectId ? nameOf(projectId) : NO_PROJECT;
                 if (!name) return;
-                const mine = visible.filter((s) => s.projectId === projectId);
+                const mine = sessionsInOrder(visible.filter((s) => (nameOf(s.projectId) ? s.projectId : '') === projectId));
                 void (async () => {
-                  // As it was last left; a project never opened this way starts with its few most recent sessions.
-                  const last: string[] = await lastOpenIn(name).catch(() => []);
-                  const open = mine.filter((s) => last.includes(s.id));
-                  const recent = [...mine].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
-                  for (const s of open.length ? open : recent) await openSessionTab(s.id, name);
+                  for (const s of mine) await openSessionTab(s.id, name);
                 })();
               }}
               onNew={(projectId) => void createSession(projectId).then(made)}

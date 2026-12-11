@@ -7,6 +7,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const api = (globalThis as any).chrome;
 
+/** The name of the group of tabs that holds the sessions of no project. */
+export const NO_PROJECT = 'No project';
+
 /** Whether sessions are kept one to a tab: only as a page of the browser extension. */
 export const tabbed = typeof location !== 'undefined' && location.protocol === 'chrome-extension:' && !!api?.tabs;
 
