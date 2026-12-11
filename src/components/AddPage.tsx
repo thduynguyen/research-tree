@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createSession, db, putNode, putProject, putSession, uid } from '../db';
 import { projectsInOrder } from '../order';
 import { NO_PROJECT, closeSessionTabs, openList, pictureOf, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
@@ -23,7 +23,16 @@ export function AddPage() {
   const [cover, setCover] = useState('');
   useEffect(() => {
     if (!tab) return;
-    if (tab.session) void db.meta.get(`cover:${tab.session}`).then((kept) => setCover(typeof kept?.value === 'string' ? kept.value : ''));
+    // A session saved before pictures were kept gets one now, of the session as it is on screen.
+    if (tab.session) {
+      const key = `cover:${tab.session}`;
+      void db.meta.get(key).then(async (kept) => {
+        if (typeof kept?.value === 'string' && kept.value) return setCover(kept.value);
+        const now = await pictureOf(tab.windowId);
+        setCover(now);
+        if (now) await db.meta.put({ key, value: now });
+      });
+    }
     else if (/^https?:/.test(tab.url)) void pictureOf(tab.windowId).then(setCover);
   }, [tab]);
   const groups = useLiveQuery(() => db.groups.toArray(), []);
@@ -38,6 +47,27 @@ export function AddPage() {
   const [newName, setNewName] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What is typed about a session already saved is kept as it is typed: the window may close at any moment.
+  const editing = useRef<string | null>(null);
+  useEffect(() => {
+    const id = editing.current;
+    if (!id || (note === null && title === null)) return;
+    const soon = setTimeout(async () => {
+      const now = await db.sessions.get(id);
+      if (!now) return;
+      const change: Partial<Session> = {};
+      if (note !== null) change.description = note.trim() || undefined;
+      const to = title?.trim();
+      if (to && to !== now.title) {
+        // The first panel shows the session's title, so it is renamed with it.
+        const root = await db.nodes.get(now.rootNodeId);
+        if (root && root.title === now.title) await putNode({ ...root, title: to });
+        change.title = to;
+      }
+      await putSession({ ...now, ...change });
+    }, 150);
+    return () => clearTimeout(soon);
+  }, [note, title]);
   // The list of projects to choose from, laid over the window; and what is typed in it to find or name one.
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
@@ -48,9 +78,9 @@ export function AddPage() {
   const list = (ask?: string) => tab && void openList(tab.windowId, ask).then(() => window.close());
 
   /** The project chosen in the list, made first if it is a new one. */
-  const chosen = async (pick: string): Promise<string | undefined> => {
+  const chosen = async (pick: string, named = newName): Promise<string | undefined> => {
     if (pick !== NEW) return pick || undefined;
-    const name = newName.trim();
+    const name = named.trim();
     if (!name || name === NO_PROJECT) return undefined;
     const same = projects.find((p) => p.name === name);
     if (same) return same.id;
@@ -64,10 +94,12 @@ export function AddPage() {
   const frame = (o: {
     heading: string;
     address?: string;
-    name?: { value: string; set: (v: string) => void; blur?: () => void };
-    note: { value: string; blur?: () => void };
+    name?: { value: string; set: (v: string) => void };
+    note: { value: string };
+    /** Present for a session already saved: the trash is then one of the places it can go. */
+    toTrash?: () => void;
     pick: string;
-    onPick: (id: string) => void;
+    onPick: (id: string, name?: string) => void;
     marks: { favorite: boolean; pinned: boolean; set: (change: { favorite?: boolean; pinned?: boolean }) => void; saved?: number };
     foot: ReactNode;
     onSubmit: () => void;
@@ -103,14 +135,14 @@ export function AddPage() {
           <div className={cover ? 'cover picture' : 'cover'}>{cover ? <img alt="" src={cover} /> : icon && <img alt="" src={icon} onError={(e) => (e.currentTarget.style.display = 'none')} />}</div>
           <div className="head">
             {o.name ? (
-              <textarea className="title" aria-label="Title" rows={1} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} onBlur={o.name.blur} />
+              <textarea className="title" aria-label="Title" rows={1} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} />
             ) : (
               <div className="title fixed">PDF, named from the paper once read</div>
             )}
             <div className="host">{host}</div>
           </div>
           <label htmlFor="ap-note">Note</label>
-          <textarea id="ap-note" className="note" rows={3} autoFocus value={o.note.value} onChange={(e) => setNote(e.target.value)} onBlur={o.note.blur} />
+          <textarea id="ap-note" className="note" rows={3} autoFocus value={o.note.value} onChange={(e) => setNote(e.target.value)} />
           <label>Project</label>
           <div>
             <button type="button" className="ap-pick" aria-haspopup="listbox" onClick={() => { setQuery(''); setPicking(true); }}>
@@ -144,7 +176,7 @@ export function AddPage() {
           const take = (id: string, name = '') => {
             setNewName(name);
             setPicking(false);
-            o.onPick(id);
+            o.onPick(id, name);
           };
           const row = (id: string, name: string, extra?: ReactNode) => (
             <button key={id || 'none'} type="button" role="option" aria-selected={o.pick === id} className={o.pick === id ? 'ap-option on' : 'ap-option'} onClick={() => take(id)}>
@@ -184,7 +216,12 @@ export function AddPage() {
                   </button>
                 )}
                 {(!asked || NO_PROJECT.toLowerCase().includes(asked.toLowerCase())) && row('', NO_PROJECT)}
-                {!asked && <div className="ap-tip">Type a name above to make a new project.</div>}
+                {o.toTrash && (!asked || 'trash'.includes(asked.toLowerCase())) && (
+                  <button type="button" role="option" aria-selected={false} className="ap-option" title="Takes this session out of Research Tree; it waits in the trash for 30 days" onClick={() => { setPicking(false); o.toTrash!(); }}>
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>
+                    <span>Trash</span>
+                  </button>
+                )}
                 {[{ id: '', name: 'Projects' }, ...groups.filter((g) => !g.deleted).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.createdAt - b.createdAt)].map((g) => {
                   const under = found.filter((p) => (groups.some((x) => !x.deleted && x.id === p.groupId) ? p.groupId : '') === g.id);
                   return under.length ? (
@@ -194,6 +231,7 @@ export function AddPage() {
                     </div>
                   ) : null;
                 })}
+                {!asked && <div className="ap-tip">Type a name above to make a new project.</div>}
               </div>
             </div>
           );
@@ -228,57 +266,47 @@ export function AddPage() {
       const now = await db.sessions.get(shown.id);
       if (now) await putSession({ ...now, ...change });
     };
-    const rename = async () => {
-      const to = title?.trim();
-      if (!to || to === shown.title) return;
-      // The first panel shows the session's title, so it is renamed with it.
-      const root = await db.nodes.get(shown.rootNodeId);
-      if (root && root.title === shown.title) await putNode({ ...root, title: to });
-      await save({ title: to });
-    };
-    const keepNote = () => (note === null ? Promise.resolve() : save({ description: note.trim() || undefined }));
-    const done = async () => {
+    editing.current = shown.id;
+    const root = nodes.find((n) => n.id === shown.rootNodeId);
+    const remove = () => {
       setBusy(true);
-      await rename();
-      await keepNote();
-      if (pick === NEW) await save({ projectId: await chosen(NEW) });
-      if (onPage) await openSessionTab(shown.id);
-      window.close();
+      void save({ deleted: true })
+        .then(() => (!onPage && shown.source ? sendTab(tab.id, shown.source) : closeSessionTabs(shown.id)))
+        .then(() => window.close());
     };
     return frame({
       heading: onPage ? 'Saved' : 'Edit',
-      address: shown.source ?? (onPage ? tab.url : undefined),
-      name: { value: title ?? shown.title, set: setTitle, blur: () => void rename() },
-      note: { value: note ?? shown.description ?? '', blur: () => void keepNote() },
+      address: shown.source ?? (onPage ? tab.url : root?.web?.url || root?.doc?.url || undefined),
+      name: { value: title ?? shown.title, set: setTitle },
+      note: { value: note ?? shown.description ?? '' },
       pick,
-      onPick: (id) => {
+      onPick: (id, name) => {
         setProjectId(id);
-        if (id !== NEW) void save({ projectId: id || undefined });
+        void chosen(id, name).then((projectId) => save({ projectId }));
       },
+      toTrash: remove,
       marks: { favorite: favorite ?? !!shown.favorite, pinned: pinned ?? !!shown.pinned, saved: shown.createdAt, set: (change) => {
         if (change.favorite !== undefined) setFavorite(change.favorite);
         if (change.pinned !== undefined) setPinned(change.pinned);
         void save(change);
       } },
-      onSubmit: () => void done(),
+      onSubmit: () => undefined,
       foot: (
         <>
+          {onPage && (
+            <button type="button" className="ap-ghost" title="Goes to the session" onClick={() => void openSessionTab(shown.id).then(() => window.close())}>
+              Open
+            </button>
+          )}
           <button
             type="button"
-            className="ap-ghost remove"
+            className="ap-primary remove"
             title={onPage ? 'Takes this session out of Research Tree' : shown.source ? 'Takes this session out of Research Tree and shows its page in this tab again' : 'Takes this session out of Research Tree and closes its tab'}
             disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void save({ deleted: true })
-                .then(() => (!onPage && shown.source ? sendTab(tab.id, shown.source) : closeSessionTabs(shown.id)))
-                .then(() => window.close());
-            }}
+            onClick={remove}
           >
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>
             Remove
           </button>
-          <button type="submit" className="ap-primary" disabled={busy} title={onPage ? 'Keeps the changes and goes to the session' : undefined}>{onPage ? 'Open' : 'Save'}</button>
         </>
       ),
     });

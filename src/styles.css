@@ -759,3 +759,6 @@ html.in-popup body { width: 413px; background: #fff; font-family: -apple-system,
 .add-page .ap-option.on { font-weight: 600; }
 .add-page .ap-option .tick, .add-page .ap-option.create, .add-page .ap-option.create > svg:first-child { color: #3d82dd; }
 .add-page .ap-tip { padding: 10px 8px 0; font-size: 12.5px; color: #a0a0a0; }
+.add-page .ap-primary.remove { background: #fff; color: #d43a2f; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.add-page .ap-primary.remove:hover { background: #fdf1f0; }
+.add-page .ap-primary.remove:active { background: #fae3e1; }
