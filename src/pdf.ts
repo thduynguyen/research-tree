@@ -6,6 +6,9 @@ import type { DocRef } from './types';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+/** Where the library's own helper files are, beside the app's page (see vite.config.ts). */
+const PDF_FILES = typeof document === 'undefined' ? 'pdfjs/' : new URL('pdfjs/', document.baseURI).href;
+
 export type PdfDocument = pdfjs.PDFDocumentProxy;
 export { pdfjs };
 export { pdfUrlOf } from './text';
@@ -21,7 +24,15 @@ export interface OpenedPdf {
 
 /** Parses a PDF. The bytes are copied first because the library takes ownership of what it is given. */
 export async function openPdf(data: ArrayBuffer, url?: string): Promise<OpenedPdf> {
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(data.slice(0)) }).promise;
+  const pdf = await pdfjs.getDocument({
+    data: new Uint8Array(data.slice(0)),
+    // Without these a paper's JPEG 2000 pictures stay blank, and some of its colours and letters come out wrong.
+    wasmUrl: `${PDF_FILES}wasm/`,
+    iccUrl: `${PDF_FILES}iccs/`,
+    cMapUrl: `${PDF_FILES}cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${PDF_FILES}standard_fonts/`,
+  }).promise;
   const info = (await pdf.getMetadata().catch(() => null))?.info as { Title?: string; Author?: string } | undefined;
   const seen = await describe(pdf, url).catch(() => ({}) as Awaited<ReturnType<typeof describe>>);
   const title = info?.Title?.trim() || seen.title;
