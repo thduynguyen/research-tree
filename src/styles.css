@@ -762,3 +762,9 @@ html.in-popup body { width: 413px; background: #fff; font-family: -apple-system,
 .add-page .ap-primary.remove { background: #fff; color: #d43a2f; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
 .add-page .ap-primary.remove:hover { background: #fdf1f0; }
 .add-page .ap-primary.remove:active { background: #fae3e1; }
+.add-page .url { display: flex; align-items: center; border-radius: 4px; background: #f0f0f0; }
+.add-page .url:focus-within { background: #fff; box-shadow: 0 0 0 1.5px #3d82dd; }
+.add-page .url input { flex: 1; min-width: 0; background: none; box-shadow: none; }
+.add-page .url .ap-ghost.icon { flex: none; width: 26px; height: 26px; margin-right: 1px; }
+.add-page .url .ap-ghost.icon:hover { background: #e2e2e2; }
+.add-page .url .ap-ghost svg { width: 15px; height: 15px; }

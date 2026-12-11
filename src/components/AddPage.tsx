@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createSession, db, putNode, putProject, putSession, uid } from '../db';
 import { projectsInOrder } from '../order';
-import { NO_PROJECT, closeSessionTabs, openList, pictureOf, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
+import { NO_PROJECT, closeSessionTabs, openList, openTab, pictureOf, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
 import { pdfUrlOf } from '../text';
 import type { Session } from '../types';
 
@@ -47,6 +47,7 @@ export function AddPage() {
   const [newName, setNewName] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   // What is typed about a session already saved is kept as it is typed: the window may close at any moment.
   const editing = useRef<string | null>(null);
   useEffect(() => {
@@ -155,7 +156,25 @@ export function AddPage() {
           {o.address && (
             <>
               <label htmlFor="ap-url">URL</label>
-              <input id="ap-url" readOnly value={o.address} title={o.address} onFocus={(e) => e.currentTarget.select()} />
+              <div className="url">
+                <input id="ap-url" readOnly value={o.address} title={o.address} onFocus={(e) => e.currentTarget.select()} />
+                <button
+                  type="button"
+                  className="ap-ghost icon"
+                  title={copied ? 'Copied' : 'Copy the address'}
+                  aria-label="Copy the address"
+                  onClick={() => void navigator.clipboard.writeText(o.address!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}
+                >
+                  {copied ? (
+                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="#2e9e5b" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>
+                  ) : (
+                    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 00-1-1h-6a1 1 0 00-1 1v6a1 1 0 001 1h2" /></svg>
+                  )}
+                </button>
+                <button type="button" className="ap-ghost icon" title="Open the address in a new tab" aria-label="Open the address in a new tab" onClick={() => void openTab(o.address!).then(() => window.close())}>
+                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5" /></svg>
+                </button>
+              </div>
             </>
           )}
           <span />

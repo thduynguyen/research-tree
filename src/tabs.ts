@@ -60,6 +60,12 @@ export async function pictureOf(windowId: number): Promise<string> {
 /** Shows a session in a tab, after what the tab shows now: Back returns to that. */
 export const showInTab = (tab: number, id: string): Promise<void> => api.tabs.update(tab, { url: `${page()}?s=${encodeURIComponent(id)}` });
 
+/** Opens an address in a new tab, beside the tab in use. */
+export async function openTab(url: string): Promise<void> {
+  const [me] = await api.tabs.query({ active: true, currentWindow: true });
+  await api.tabs.create({ url, ...(me ? { index: me.index + 1, windowId: me.windowId } : {}) });
+}
+
 /** Sends a tab to an address. */
 export const sendTab = (tab: number, url: string): Promise<void> => api.tabs.update(tab, { url });
 
