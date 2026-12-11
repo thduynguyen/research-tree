@@ -68,7 +68,7 @@ export function AddPage() {
     note: { value: string; blur?: () => void };
     pick: string;
     onPick: (id: string) => void;
-    marks: { favorite: boolean; pinned: boolean; set?: (change: { favorite?: boolean; pinned?: boolean }) => void; saved?: number };
+    marks: { favorite: boolean; pinned: boolean; set: (change: { favorite?: boolean; pinned?: boolean }) => void; saved?: number };
     foot: ReactNode;
     onSubmit: () => void;
   }) => {
@@ -110,7 +110,7 @@ export function AddPage() {
             <div className="host">{host}</div>
           </div>
           <label htmlFor="ap-note">Note</label>
-          <textarea id="ap-note" className="note" rows={3} value={o.note.value} onChange={(e) => setNote(e.target.value)} onBlur={o.note.blur} />
+          <textarea id="ap-note" className="note" rows={3} autoFocus value={o.note.value} onChange={(e) => setNote(e.target.value)} onBlur={o.note.blur} />
           <label>Project</label>
           <div>
             <button type="button" className="ap-pick" aria-haspopup="listbox" onClick={() => { setQuery(''); setPicking(true); }}>
@@ -128,10 +128,10 @@ export function AddPage() {
           )}
           <span />
           <div className="marks">
-            <button type="button" className={o.marks.favorite ? 'ap-mark on fav' : 'ap-mark'} disabled={!o.marks.set} aria-pressed={o.marks.favorite} title={o.marks.favorite ? 'A favorite: press to unmark' : 'Mark as a favorite'} aria-label="Favorite" onClick={() => o.marks.set?.({ favorite: !o.marks.favorite })}>
+            <button type="button" className={o.marks.favorite ? 'ap-mark on fav' : 'ap-mark'} aria-pressed={o.marks.favorite} title={o.marks.favorite ? 'A favorite: press to unmark' : 'Mark as a favorite'} aria-label="Favorite" onClick={() => o.marks.set({ favorite: !o.marks.favorite })}>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill={o.marks.favorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><path d="M8 13S2.5 9.7 2.5 6.2A2.7 2.7 0 018 5a2.7 2.7 0 015.5 1.2C13.5 9.7 8 13 8 13z" /></svg>
             </button>
-            <button type="button" className={o.marks.pinned ? 'ap-mark on' : 'ap-mark'} disabled={!o.marks.set} aria-pressed={o.marks.pinned} title={o.marks.pinned ? 'Pinned: opens whenever its project is opened. Press to unpin' : 'Pin: open it whenever its project is opened'} aria-label="Pin" onClick={() => o.marks.set?.({ pinned: !o.marks.pinned })}>
+            <button type="button" className={o.marks.pinned ? 'ap-mark on' : 'ap-mark'} aria-pressed={o.marks.pinned} title={o.marks.pinned ? 'Pinned: opens whenever its project is opened. Press to unpin' : 'Pin: open it whenever its project is opened'} aria-label="Pin" onClick={() => o.marks.set({ pinned: !o.marks.pinned })}>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill={o.marks.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2h4l-.5 4.5L12 9H4l2.5-2.5L6 2zM8 9v5" /></svg>
             </button>
             {o.marks.saved && <span className="saved">Saved {new Date(o.marks.saved).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>}
@@ -184,6 +184,7 @@ export function AddPage() {
                   </button>
                 )}
                 {(!asked || NO_PROJECT.toLowerCase().includes(asked.toLowerCase())) && row('', NO_PROJECT)}
+                {!asked && <div className="ap-tip">Type a name above to make a new project.</div>}
                 {[{ id: '', name: 'Projects' }, ...groups.filter((g) => !g.deleted).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.createdAt - b.createdAt)].map((g) => {
                   const under = found.filter((p) => (groups.some((x) => !x.deleted && x.id === p.groupId) ? p.groupId : '') === g.id);
                   return under.length ? (
@@ -209,7 +210,18 @@ export function AddPage() {
   };
 
   // On a session: the same window, to change what was said of it, or to remove it.
-  const shown = tab?.session ? live.find((s) => s.id === tab.session) : undefined;
+  // A page that is already a session is that session too: everything about it can be changed from its page.
+  const onPage = !!tab && !tab.session && /^https?:/.test(tab.url);
+  const pdf = onPage ? pdfUrlOf(tab.url) ?? (/\.pdf($|[?#])/i.test(tab.url) ? tab.url : null) : null;
+  const shown = tab?.session
+    ? live.find((s) => s.id === tab.session)
+    : onPage
+      ? live.find((s) => {
+          if (s.source === tab.url) return true;
+          const root = nodes.find((n) => n.id === s.rootNodeId);
+          return pdf ? root?.doc?.url === pdf : root?.web?.url === tab.url;
+        })
+      : undefined;
   if (tab && shown) {
     const pick = projectId ?? (projects.some((p) => p.id === shown.projectId) ? shown.projectId! : '');
     const save = async (change: Partial<Session>) => {
@@ -230,11 +242,12 @@ export function AddPage() {
       await rename();
       await keepNote();
       if (pick === NEW) await save({ projectId: await chosen(NEW) });
+      if (onPage) await openSessionTab(shown.id);
       window.close();
     };
     return frame({
-      heading: 'Edit',
-      address: shown.source,
+      heading: onPage ? 'Saved' : 'Edit',
+      address: shown.source ?? (onPage ? tab.url : undefined),
       name: { value: title ?? shown.title, set: setTitle, blur: () => void rename() },
       note: { value: note ?? shown.description ?? '', blur: () => void keepNote() },
       pick,
@@ -253,42 +266,32 @@ export function AddPage() {
           <button
             type="button"
             className="ap-ghost remove"
-            title={shown.source ? 'Takes this session out of Research Tree and shows its page in this tab again' : 'Takes this session out of Research Tree and closes its tab'}
+            title={onPage ? 'Takes this session out of Research Tree' : shown.source ? 'Takes this session out of Research Tree and shows its page in this tab again' : 'Takes this session out of Research Tree and closes its tab'}
             disabled={busy}
             onClick={() => {
               setBusy(true);
               void save({ deleted: true })
-                .then(() => (shown.source ? sendTab(tab.id, shown.source) : closeSessionTabs(shown.id)))
+                .then(() => (!onPage && shown.source ? sendTab(tab.id, shown.source) : closeSessionTabs(shown.id)))
                 .then(() => window.close());
             }}
           >
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>
             Remove
           </button>
-          <button type="submit" className="ap-primary" disabled={busy}>Save</button>
+          <button type="submit" className="ap-primary" disabled={busy} title={onPage ? 'Keeps the changes and goes to the session' : undefined}>{onPage ? 'Open' : 'Save'}</button>
         </>
       ),
     });
   }
 
-  // On a page of the web: to be added, or already a session.
-  if (tab && /^https?:/.test(tab.url)) {
-    const pdf = pdfUrlOf(tab.url) ?? (/\.pdf($|[?#])/i.test(tab.url) ? tab.url : null);
-    const same = live.find((s) => {
-      if (s.source === tab.url) return true;
-      const root = nodes.find((n) => n.id === s.rootNodeId);
-      return pdf ? root?.doc?.url === pdf : root?.web?.url === tab.url;
-    });
+  // On a page of the web that is no session yet: to be added.
+  if (tab && onPage) {
     // The project first offered: that of the tab's group, else the one last added to.
     const offered = projects.find((p) => p.name === tab.group)?.id ?? (tab.group === NO_PROJECT ? '' : projects.find((p) => p.id === localStorage.getItem(LAST))?.id ?? '');
-    const pick = projectId ?? (same ? (projects.some((p) => p.id === same.projectId) ? same.projectId! : '') : offered);
-    const name = title ?? (same ? same.title : tab.title);
+    const pick = projectId ?? offered;
+    const name = title ?? tab.title;
     const add = async () => {
       setBusy(true);
-      if (same) {
-        await openSessionTab(same.id);
-        return window.close();
-      }
       const into = await chosen(pick);
       const made = await createSession(into, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: name.trim() || 'Web page', web: { url: tab.url } });
       await putSession({ ...made, source: tab.url, description: note?.trim() || undefined, favorite: favorite || undefined, pinned: pinned || undefined });
@@ -298,22 +301,20 @@ export function AddPage() {
       window.close();
     };
     return frame({
-      heading: same ? 'Saved' : 'New',
+      heading: 'New',
       address: tab.url,
-      name: pdf && !same ? undefined : { value: name, set: same ? () => undefined : setTitle },
-      note: { value: note ?? (same ? same.description ?? '' : '') },
+      name: pdf ? undefined : { value: name, set: setTitle },
+      note: { value: note ?? '' },
       pick,
-      onPick: same ? () => undefined : setProjectId,
-      marks: same
-        ? { favorite: !!same.favorite, pinned: !!same.pinned, saved: same.createdAt }
-        : { favorite: !!favorite, pinned: !!pinned, set: (change) => {
-            if (change.favorite !== undefined) setFavorite(change.favorite);
-            if (change.pinned !== undefined) setPinned(change.pinned);
-          } },
+      onPick: setProjectId,
+      marks: { favorite: !!favorite, pinned: !!pinned, set: (change) => {
+        if (change.favorite !== undefined) setFavorite(change.favorite);
+        if (change.pinned !== undefined) setPinned(change.pinned);
+      } },
       onSubmit: () => !busy && void add(),
       foot: (
         <>
-          <button type="submit" className="ap-primary" disabled={busy}>{same ? 'Open' : 'Save'}</button>
+          <button type="submit" className="ap-primary" disabled={busy}>Save</button>
         </>
       ),
     });

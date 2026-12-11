@@ -321,9 +321,6 @@ export function Library(p: Props) {
       </div>
       <nav className="sidebar-scroll" aria-label="Projects and sessions">
         {projectRow(NONE, 'Unsorted')}
-        {(projectsOf(NONE).length > 0 || groups.length === 0 || naming?.what === 'p:') && groupSection(NONE, 'Projects')}
-        {groups.map((g) => groupSection(g.id, g.name, g))}
-        {name('', 'New group name', p.onNewGroup)}
         <section className="lib-project lib-trash">
           <div className={`tree-row project${mark(TRASH, 'project')}`} onDragOver={hover('project', TRASH)} onDrop={drop('project', TRASH)}>
             {twisty(trashOpen, 'Trash', TRASH)}
@@ -359,6 +356,9 @@ export function Library(p: Props) {
               </div>
             ))}
         </section>
+        {(projectsOf(NONE).length > 0 || groups.length === 0 || naming?.what === 'p:') && groupSection(NONE, 'Projects')}
+        {groups.map((g) => groupSection(g.id, g.name, g))}
+        {name('', 'New group name', p.onNewGroup)}
       </nav>
       <div className="sidebar-foot">
         {p.gitReady ? (

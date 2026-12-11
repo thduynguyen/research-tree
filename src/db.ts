@@ -92,7 +92,7 @@ export async function createSession(projectId?: string, doc?: DocRef, kind?: Pic
  */
 export async function leaveIfUntouched(id: string): Promise<void> {
   const s = await db.sessions.get(id);
-  if (!s || s.deleted || s.description) return;
+  if (!s || s.deleted || s.description || s.favorite || s.pinned) return;
   const root = await db.nodes.get(s.rootNodeId);
   if (root?.note) return;
   const [branches, said, marked] = await Promise.all([

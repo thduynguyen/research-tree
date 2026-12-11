@@ -668,7 +668,7 @@ body.resizing-x webview, body.resizing-x iframe, body.resizing-y webview, body.r
 .library .lib-heading:hover .row-actions, .library .lib-heading:focus-within .row-actions, .library .lib-heading.busy .row-actions { display: flex; }
 .library .lib-heading .icon-btn { width: 22px; height: 22px; }
 .library .lib-project { display: flex; flex-direction: column; gap: 1px; }
-.library .lib-trash { margin-top: 10px; }
+.library .lib-trash { margin-top: 0; }
 .library .tree-row { min-height: 28px; border-radius: 6px; }
 .library .tree-row.project > .tree-label { gap: 8px; font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); cursor: pointer; }
 .library .lib-sign { flex: none; color: var(--muted); }
@@ -758,3 +758,4 @@ html.in-popup body { width: 413px; background: #fff; font-family: -apple-system,
 .add-page .ap-option small { font-size: 12px; color: #a0a0a0; }
 .add-page .ap-option.on { font-weight: 600; }
 .add-page .ap-option .tick, .add-page .ap-option.create, .add-page .ap-option.create > svg:first-child { color: #3d82dd; }
+.add-page .ap-tip { padding: 10px 8px 0; font-size: 12.5px; color: #a0a0a0; }
