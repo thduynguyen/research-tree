@@ -220,7 +220,7 @@ const IN_PAGE = `(() => {
         out.__src = src;
         out.__tex = tex;
         out.innerHTML = html;
-        if (block) out.style.cssText = 'margin: 12px 0; overflow-x: auto; font-size: 1.15em;';
+        if (block) out.style.cssText = 'margin: 12px 0; overflow-x: auto;';
         src.after(out);
       }
       src.style.setProperty('display', 'none', 'important');
