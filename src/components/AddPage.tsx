@@ -28,6 +28,9 @@ export function AddPage() {
   const [newName, setNewName] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The list of projects to choose from, laid over the window; and what is typed in it to find or name one.
+  const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
 
   if (tab === undefined || !sessions || !nodes || !all) return <div className="add-page"><p className="hint">Loading…</p></div>;
   const projects = projectsInOrder(all.filter((p) => !p.deleted));
@@ -58,6 +61,8 @@ export function AddPage() {
     foot: ReactNode;
     onSubmit: () => void;
   }) => {
+    const folder = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M2 4.5a1 1 0 011-1h3.2l1.5 1.7H13a1 1 0 011 1v5.8a1 1 0 01-1 1H3a1 1 0 01-1-1z" /></svg>;
+    const inbox = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M2.5 9l1.7-5.5h7.6L13.5 9v3.5h-11zM2.5 9h3.2a2.3 2.3 0 004.6 0h3.2" /></svg>;
     let icon = '';
     try {
       if (o.address) icon = `${new URL(o.address).origin}/favicon.ico`;
@@ -75,7 +80,7 @@ export function AddPage() {
         <header>
           <img alt="" src="../icon48.png" />
           <h1>{o.heading}</h1>
-          <button type="button" className="icon-btn" title="Settings" aria-label="Settings" onClick={() => list('settings')}>
+          <button type="button" className="ap-ghost icon" title="Settings" aria-label="Settings" onClick={() => list('settings')}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></svg>
           </button>
         </header>
@@ -88,16 +93,14 @@ export function AddPage() {
           )}
           <label htmlFor="ap-note">Note</label>
           <textarea id="ap-note" className="note" rows={3} value={o.note.value} onChange={(e) => setNote(e.target.value)} onBlur={o.note.blur} />
-          <label htmlFor="ap-project">Project</label>
-          <div className="stack">
-            <select id="ap-project" value={o.pick} onChange={(e) => o.onPick(e.target.value)}>
-              <option value="">{NO_PROJECT}</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-              <option value={NEW}>New project…</option>
-            </select>
-            {o.pick === NEW && <input autoFocus aria-label="New project name" placeholder="New project name" value={newName} onChange={(e) => setNewName(e.target.value)} />}
+          <label>Project</label>
+          <div>
+            <button type="button" className="ap-pick" aria-haspopup="listbox" onClick={() => { setQuery(''); setPicking(true); }}>
+              {folder}
+              <span>{o.pick === NEW ? newName : projects.find((p) => p.id === o.pick)?.name ?? NO_PROJECT}</span>
+              {o.pick === NEW && <em>new</em>}
+              <svg className="chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5L6 7.5l3-3" /></svg>
+            </button>
           </div>
           {o.address && (
             <>
@@ -106,8 +109,60 @@ export function AddPage() {
             </>
           )}
         </div>
+        {picking && (() => {
+          const asked = query.trim();
+          const found = projects.filter((p) => p.name.toLowerCase().includes(asked.toLowerCase()));
+          const exact = asked === NO_PROJECT || projects.some((p) => p.name.toLowerCase() === asked.toLowerCase());
+          const take = (id: string, name = '') => {
+            setNewName(name);
+            setPicking(false);
+            o.onPick(id);
+          };
+          const row = (id: string, name: string, extra?: ReactNode) => (
+            <button key={id || 'none'} type="button" role="option" aria-selected={o.pick === id} className={o.pick === id ? 'ap-option on' : 'ap-option'} onClick={() => take(id)}>
+              {id ? folder : inbox}
+              <span>{name}</span>
+              {extra}
+              {o.pick === id && <svg className="tick" aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7.5l2.8 2.8L11 4.5" /></svg>}
+            </button>
+          );
+          return (
+            <div className="ap-sheet" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setPicking(false))}>
+              <div className="ap-sheet-head">
+                <button type="button" className="ap-ghost icon" aria-label="Back" onClick={() => setPicking(false)}>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5" /></svg>
+                </button>
+                <input
+                  autoFocus
+                  aria-label="Find a project, or name a new one"
+                  placeholder="Find a project, or name a new one"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    if (!asked) return;
+                    const same = projects.find((p) => p.name.toLowerCase() === asked.toLowerCase());
+                    if (same) take(same.id);
+                    else if (asked !== NO_PROJECT) take(NEW, asked);
+                  }}
+                />
+              </div>
+              <div className="ap-options" role="listbox" aria-label="Project">
+                {asked && !exact && (
+                  <button type="button" role="option" aria-selected={false} className="ap-option create" onClick={() => take(NEW, asked)}>
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
+                    <span>Create “{asked}”</span>
+                  </button>
+                )}
+                {(!asked || NO_PROJECT.toLowerCase().includes(asked.toLowerCase())) && row('', NO_PROJECT)}
+                {found.map((p) => row(p.id, p.name, <small>{live.filter((x) => x.projectId === p.id).length}</small>))}
+              </div>
+            </div>
+          );
+        })()}
         <footer>
-          <button type="button" className="link-btn" onClick={() => list()}>
+          <button type="button" className="ap-ghost" onClick={() => list()}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2.5 4h1M6 4h7.5M2.5 8h1M6 8h7.5M2.5 12h1M6 12h7.5" /></svg>
             Sessions
           </button>
@@ -156,7 +211,7 @@ export function AddPage() {
         <>
           <button
             type="button"
-            className="btn remove"
+            className="ap-ghost danger"
             title={shown.source ? 'Takes this session out of Research Tree and shows its page in this tab again' : 'Takes this session out of Research Tree and closes its tab'}
             disabled={busy}
             onClick={() => {
@@ -168,7 +223,7 @@ export function AddPage() {
           >
             Remove
           </button>
-          <button type="submit" className="btn primary" disabled={busy || (pick === NEW && !newName.trim())}>Save</button>
+          <button type="submit" className="ap-primary" disabled={busy}>Save</button>
         </>
       ),
     });
@@ -209,7 +264,7 @@ export function AddPage() {
       onSubmit: () => !busy && void add(),
       foot: (
         <>
-          <button type="submit" className="btn primary" disabled={busy || (pick === NEW && !newName.trim())}>{same ? 'Open' : 'Save'}</button>
+          <button type="submit" className="ap-primary" disabled={busy}>{same ? 'Open' : 'Save'}</button>
         </>
       ),
     });
@@ -223,8 +278,8 @@ export function AddPage() {
       </header>
       <p className="hint">On a web page or a PDF, this button saves it as a session to read.</p>
       <footer>
-        <button className="link-btn" onClick={() => list('settings')}>Settings</button>
-        <button className="btn primary" onClick={() => list()}>Sessions</button>
+        <button className="ap-ghost" onClick={() => list('settings')}>Settings</button>
+        <button className="ap-primary" onClick={() => list()}>Sessions</button>
       </footer>
     </div>
   );
