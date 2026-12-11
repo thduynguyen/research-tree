@@ -18,19 +18,50 @@ const asked = (name: string): string | null => (typeof location === 'undefined' 
 /** Whether this page is the list at the side of the browser's window, rather than a tab. */
 export const inPanel = tabbed && asked('panel') !== null;
 
-/** A page the reader asked, from the toolbar, to read as a session in this tab: its address, its title and the name of the group of tabs it was in. */
-export const pageToOpen = (): { url: string; title: string; group: string } | null => {
-  const url = tabbed ? asked('open') : null;
-  return url && /^https?:/.test(url) ? { url, title: asked('t') ?? '', group: asked('g') ?? '' } : null;
-};
+/** Whether this page is the small window under the toolbar button. */
+export const inPopup = tabbed && asked('popup') !== null;
 
-/** Shows a session in this tab, in place of what it shows now. */
-export const showHere = (id: string) => location.replace(`${page()}?s=${encodeURIComponent(id)}`);
+/** The tab in use in this window: what the toolbar button's window is about. */
+export async function tabInUse(): Promise<{ id: number; windowId: number; url: string; title: string; group: string; session: string | null } | null> {
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  if (!tab) return null;
+  const group = (tab.groupId ?? -1) === -1 ? '' : ((await api.tabGroups.get(tab.groupId).catch(() => null))?.title ?? '');
+  return { id: tab.id, windowId: tab.windowId, url: tab.url ?? '', title: tab.title ?? '', group, session: sessionOf(tab) };
+}
 
-/** Closes this tab. */
-export async function closeThisTab(): Promise<void> {
-  const me = await api.tabs.getCurrent();
-  if (me) await api.tabs.remove(me.id).catch(() => undefined);
+/** Shows a session in a tab, after what the tab shows now: Back returns to that. */
+export const showInTab = (tab: number, id: string): Promise<void> => api.tabs.update(tab, { url: `${page()}?s=${encodeURIComponent(id)}` });
+
+/** Sends a tab to an address. */
+export const sendTab = (tab: number, url: string): Promise<void> => api.tabs.update(tab, { url });
+
+/** Opens the list of projects and sessions at the side of a window; `ask` is what it should show first ('settings'). */
+export async function openList(windowId: number, ask?: string): Promise<void> {
+  // Opening the side is only allowed straight from the reader's click: it comes before anything is waited for.
+  const opening = api.sidePanel?.open ? api.sidePanel.open({ windowId }) : api.tabs.create({ url: page() });
+  if (ask) await api.storage.session.set({ panelAsk: ask });
+  await opening;
+}
+
+/**
+ * The sessions whose tab went from the session to some other page (Back, to the page it was made
+ * from), as the extension noted them. `settle` is given each, once, unless a tab shows it again.
+ */
+export function watchLeft(settle: (id: string) => Promise<void>): () => void {
+  const store = api.storage?.local;
+  if (!store) return () => undefined;
+  const take = () =>
+    navigator.locks.request('rt-left', async () => {
+      const left: string[] = (await store.get('left')).left ?? [];
+      if (!left.length) return;
+      await store.set({ left: [] });
+      const tabs: any[] = await api.tabs.query({});
+      for (const id of new Set(left)) if (!tabs.some((t) => sessionOf(t) === id)) await settle(id).catch(() => undefined);
+    });
+  const changed = (change: Record<string, { newValue?: unknown }>, area: string) => void (area === 'local' && Array.isArray(change.left?.newValue) && change.left.newValue.length && take());
+  api.storage.onChanged.addListener(changed);
+  void take();
+  return () => api.storage.onChanged.removeListener(changed);
 }
 
 /** Goes to another tab that already shows a session; false when there is none. */

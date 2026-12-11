@@ -9,7 +9,8 @@
     "128": "icon128.png"
   },
   "action": {
-    "default_title": "Read this page in Research Tree (right-click for the list of sessions)"
+    "default_title": "Research Tree: read this page as a session",
+    "default_popup": "app/index.html?popup=1"
   },
   "background": {
     "service_worker": "background.js"

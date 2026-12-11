@@ -1,8 +1,8 @@
 import { setTabIcon } from '../tabIcon';
-import { NO_PROJECT, closeSessionTabs, fileThisTab, goToTabOf, closeThisTab, inPanel, openSessionTab, pageToOpen, renameGroups, sessionInAddress, showHere, tabbed, watchAsked, watchGroup, watchOpen } from '../tabs';
+import { NO_PROJECT, closeSessionTabs, fileThisTab, inPanel, openSessionTab, renameGroups, sessionInAddress, tabbed, watchAsked, watchGroup, watchLeft, watchOpen } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createSession, db, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
+import { createSession, db, leaveIfUntouched, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
 import { getSettings, useSettings } from '../settings';
 import { sessionsInOrder } from '../order';
 import { connectToHost, openInVsCode, gitSave, gitState, hasFolder, syncFolder, type GitState } from '../folder';
@@ -28,8 +28,6 @@ const VIEWS_KEY = 'rt.views.v2';
 const SESSION_KEY = 'rt.session';
 // The session this tab was opened for, where sessions are kept one to a tab (tabs.ts).
 const ASKED = tabbed ? sessionInAddress() : null;
-// A page the toolbar button sent here to be read as a session.
-const OPENING = pageToOpen();
 const PIN_KEY = 'rt.sidebarPinned';
 const SIDEBAR_KEY = 'rt.sidebarWidth';
 
@@ -165,35 +163,14 @@ export function App() {
     });
   }, [atHome, session?.id]);
 
-  // The toolbar button on a page: that page becomes a session in this tab. One that is already a
-  // session's first panel is that session again, not a second one. In a named group of tabs, the
-  // session goes in the project of that name.
-  const opened = useRef(false);
+  // A session whose tab went back to the page it was made from, with nothing done in it, is taken
+  // out of the list: it was a slip, or a look. One with anything in it stays. Going forward again
+  // to a session taken out this way brings it back.
+  useEffect(() => (tabbed ? watchLeft(leaveIfUntouched) : undefined), []);
   useEffect(() => {
-    if (!OPENING || opened.current || !sessions || !nodes || !projects) return;
-    opened.current = true;
-    const pdf = pdfUrlOf(OPENING.url) ?? (/\.pdf($|[?#])/i.test(OPENING.url) ? OPENING.url : null);
-    const same = visible.find((s) => {
-      const root = idx.byId.get(s.rootNodeId);
-      return pdf ? root?.doc?.url === pdf : root?.web?.url === OPENING.url;
-    });
-    // Already open in another tab: that tab is gone to, and this one is not needed.
-    if (same) return void goToTabOf(same.id).then((there) => (there ? closeThisTab() : showHere(same.id)));
-    void navigator.locks.request('rt-projects', async () => {
-      const name = OPENING.group;
-      let projectId: string | undefined;
-      if (name && name !== NO_PROJECT) {
-        projectId = (await db.projects.toArray()).find((p) => !p.deleted && p.name === name)?.id;
-        if (!projectId) {
-          const t = Date.now();
-          projectId = uid();
-          await putProject({ id: projectId, name, createdAt: t, updatedAt: t });
-        }
-      }
-      const made = await createSession(projectId, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: OPENING.title || 'Web page', web: { url: OPENING.url } });
-      showHere(made.id);
-    });
-  }, [sessions, nodes, projects]);
+    const gone = ASKED ? (sessions ?? []).find((s) => s.id === ASKED && s.deleted && s.left) : undefined;
+    if (gone) void putSession({ ...gone, deleted: false, left: false });
+  }, [sessions]);
   // The list marks the sessions that have a tab open.
   const [openTabs, setOpenTabs] = useState<Set<string>>(() => new Set());
   useEffect(() => (atHome ? watchOpen(setOpenTabs) : undefined), [atHome]);
@@ -203,7 +180,7 @@ export function App() {
   // First run, or the last session was deleted: there is always one to work in.
   const creating = useRef(false);
   useEffect(() => {
-    if (!sessions || !nodes || session || creating.current || atHome || OPENING) return;
+    if (!sessions || !nodes || session || creating.current || atHome) return;
     creating.current = true;
     void (async () => {
       // An empty browser may still have sessions waiting in the folder of a local server: look there first.
@@ -578,8 +555,7 @@ export function App() {
   receiver.current = { workspace, projectId: session?.projectId };
   const ready = !!workspace;
   useEffect(() => {
-    // In the browser's own tabs the toolbar button's page is taken in above, into this tab.
-    if (!ready || OPENING) return;
+    if (!ready) return;
     const receive = () => {
       const given = new URLSearchParams(location.search).has('open') ? new URLSearchParams(location.search) : new URLSearchParams(location.hash.slice(1));
       const address = given.get('open');
@@ -600,7 +576,6 @@ export function App() {
     return () => window.removeEventListener('hashchange', receive);
   }, [ready]);
 
-  if (OPENING) return <div className="loading">Opening…</div>;
   // Home, as a tab or as the list at the side of the browser's window: every project and session,
   // and no session of its own.
   if (atHome) {

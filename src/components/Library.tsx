@@ -154,7 +154,7 @@ export function Library(p: Props) {
       {renaming?.id === s.id ? (
         rename(s.id, 'Session title', (title) => p.onRename(s.id, title))
       ) : (
-        <button className="tree-label" title={`${s.title}\nDouble-click to rename; drag to move`} onClick={() => p.onOpen(s.id)} onDoubleClick={() => setRenaming({ id: s.id, value: s.title })}>
+        <button className="tree-label" title={`${s.title}${s.description ? `\n${s.description}` : ''}${s.source ? `\n${s.source}` : ''}\nDouble-click to rename; drag to move`} onClick={() => p.onOpen(s.id)} onDoubleClick={() => setRenaming({ id: s.id, value: s.title })}>
           <SessionIcon node={p.rootOf(s)} />
           <span className="name">{s.title}</span>
           {p.open.has(s.id) && <span className="open-dot" title="Open in a tab" aria-label="Open in a tab" />}

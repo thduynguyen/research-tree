@@ -1,5 +1,5 @@
 // Research Tree as pages of this extension: a tab for each session, and the list of them all at
-// the side of the window. The toolbar button turns the page being read into a session.
+// the side of the window. The toolbar button offers to turn the page being read into a session.
 //
 // Pages shown as panels inside that page's tab, and in no other tab, are allowed to be shown
 // there: the lines by which a site tells the browser not to display it inside another page are
@@ -60,22 +60,39 @@ async function showHome() {
 }
 chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => undefined);
 
-// The toolbar button, on a page of the web: the page becomes a session, in a tab that takes the
-// page's place (and its group). The page's own tab is closed, so that Back cannot lead out of the
-// session to a page that is no longer what the tab is for. On anything else (a session, a new
-// tab, a page of the browser's own) the button shows the list.
-function toSession(tab) {
-  const url = tab?.url ?? '';
-  if (!/^https?:/.test(url)) return showList(tab);
-  void (async () => {
-    const group = tab.groupId > -1 ? ((await chrome.tabGroups.get(tab.groupId).catch(() => null))?.title ?? '') : '';
-    const ask = `${APP}?open=${encodeURIComponent(url)}&t=${encodeURIComponent(tab.title ?? '')}&g=${encodeURIComponent(group)}`;
-    const made = await chrome.tabs.create({ url: ask, index: tab.index, windowId: tab.windowId, active: tab.active });
-    if (tab.groupId > -1) await chrome.tabs.group({ tabIds: [made.id], groupId: tab.groupId }).catch(() => undefined);
-    await chrome.tabs.remove(tab.id).catch(() => undefined);
-  })();
+// The toolbar button opens a small window of the app (the manifest names it): there the reader
+// adds the page being read as a session, which then shows in the same tab, after the page.
+//
+// So Back leads from a session to the page it was made from. A tab that goes from a session to
+// any other page is no longer that session's: it is taken out of the project's group, and the
+// session is noted for the app, which takes it out of the list if nothing was done in it.
+let tracking = Promise.resolve();
+function track(tabId, tab) {
+  tracking = tracking
+    .then(async () => {
+      const shown = (await chrome.storage.session.get('shown')).shown ?? {};
+      const was = shown[tabId];
+      const now = tab && isApp(tab) ? sessionOf(tab) : null;
+      if ((was ?? null) === now) return;
+      if (now) shown[tabId] = now;
+      else delete shown[tabId];
+      await chrome.storage.session.set({ shown });
+      if (!was || !tab || isApp(tab)) return;
+      if (tab.groupId > -1) await chrome.tabs.ungroup(tabId).catch(() => undefined);
+      const left = (await chrome.storage.local.get('left')).left ?? [];
+      await chrome.storage.local.set({ left: [...left, was] });
+    })
+    .catch(() => undefined);
 }
-chrome.action.onClicked.addListener(toSession);
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  if (change.url) track(id, tab);
+});
+chrome.tabs.onRemoved.addListener((id) => track(id, null));
+const seed = async () => {
+  for (const tab of await chrome.tabs.query({})) track(tab.id, tab);
+};
+chrome.runtime.onStartup.addListener(() => void seed());
+chrome.runtime.onInstalled.addListener(() => void seed());
 
 // The toolbar button's own menu (a right click on it).
 const LIST = 'show-list';

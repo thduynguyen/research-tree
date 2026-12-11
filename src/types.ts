@@ -25,6 +25,12 @@ export interface Session {
   projectId?: string;
   /** Its place among its project's sessions, when the reader has arranged them; otherwise the latest first. */
   order?: number;
+  /** The address of the page the session was made from, in the browser: where its tab returns to. */
+  source?: string;
+  /** What the reader wrote about it when adding it. */
+  description?: string;
+  /** Removed because its tab went back to its page before anything was done in it: it returns if the tab does. */
+  left?: boolean;
   /** Set when this session was made by re-rooting a pane of another session. */
   originSessionId?: string;
   /** The reader closed the notice saying where this session was moved out of: it is not shown again. */

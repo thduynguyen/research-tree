@@ -79,6 +79,24 @@ export async function createSession(projectId?: string, doc?: DocRef, kind?: Pic
   return session;
 }
 
+/**
+ * Takes a session out of the list if nothing was done in it: no branch, question, highlight or
+ * note, and nothing written about it. Marked so that it can come back.
+ */
+export async function leaveIfUntouched(id: string): Promise<void> {
+  const s = await db.sessions.get(id);
+  if (!s || s.deleted || s.description) return;
+  const root = await db.nodes.get(s.rootNodeId);
+  if (root?.note) return;
+  const [branches, said, marked] = await Promise.all([
+    db.nodes.where('parentId').equals(s.rootNodeId).count(),
+    db.messages.where('nodeId').equals(s.rootNodeId).count(),
+    db.highlights.where('nodeId').equals(s.rootNodeId).count(),
+  ]);
+  if (branches || said || marked) return;
+  await putSession({ ...s, deleted: true, left: true });
+}
+
 export async function dumpDb(): Promise<DbDump> {
   const [projects, highlights, sessions, nodes, messages] = await Promise.all([
     db.projects.toArray(),
