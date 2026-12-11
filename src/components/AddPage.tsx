@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
-import { createSession, db, putProject, putSession, uid } from '../db';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createSession, db, putNode, putProject, putSession, uid } from '../db';
 import { projectsInOrder } from '../order';
-import { NO_PROJECT, openList, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
+import { NO_PROJECT, closeSessionTabs, openList, openSessionTab, sendTab, showInTab, tabInUse } from '../tabs';
 import { pdfUrlOf } from '../text';
 import type { Session } from '../types';
 
@@ -29,16 +29,10 @@ export function AddPage() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (tab === undefined || !sessions || !nodes || !all) return <div className="add-page"><p>Loading…</p></div>;
+  if (tab === undefined || !sessions || !nodes || !all) return <div className="add-page"><p className="hint">Loading…</p></div>;
   const projects = projectsInOrder(all.filter((p) => !p.deleted));
   const live = sessions.filter((s) => !s.deleted);
-  const foot = (
-    <div className="row">
-      <button className="link" onClick={() => tab && void openList(tab.windowId).then(() => window.close())}>Projects and sessions</button>
-      <span className="spacer" />
-      <button className="link" onClick={() => tab && void openList(tab.windowId, 'settings').then(() => window.close())}>Settings</button>
-    </div>
-  );
+  const list = (ask?: string) => tab && void openList(tab.windowId, ask).then(() => window.close());
 
   /** The project chosen in the list, made first if it is a new one. */
   const chosen = async (pick: string): Promise<string | undefined> => {
@@ -52,23 +46,78 @@ export function AddPage() {
     await putProject({ id, name, createdAt: t, updatedAt: t });
     return id;
   };
-  const projectField = (pick: string, onPick: (id: string) => void) => (
-    <>
-      <label>
-        Project
-        <select value={pick} onChange={(e) => onPick(e.target.value)}>
-          <option value="">{NO_PROJECT}</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-          <option value={NEW}>New project…</option>
-        </select>
-      </label>
-      {pick === NEW && <input autoFocus aria-label="New project name" placeholder="New project name" value={newName} onChange={(e) => setNewName(e.target.value)} />}
-    </>
-  );
 
-  // On a session: what was said of it when it was added, to change; and the way back to its page.
+  /** The window, laid out the same for a page to add and for a session to change. */
+  const frame = (o: {
+    heading: string;
+    address?: string;
+    name?: { value: string; set: (v: string) => void; blur?: () => void };
+    note: { value: string; blur?: () => void };
+    pick: string;
+    onPick: (id: string) => void;
+    foot: ReactNode;
+    onSubmit: () => void;
+  }) => {
+    let icon = '';
+    try {
+      if (o.address) icon = `${new URL(o.address).origin}/favicon.ico`;
+    } catch {
+      // No address to take an icon from.
+    }
+    return (
+      <form
+        className="add-page"
+        onSubmit={(e) => {
+          e.preventDefault();
+          o.onSubmit();
+        }}
+      >
+        <header>
+          <img alt="" src="../icon48.png" />
+          <h1>{o.heading}</h1>
+          <button type="button" className="icon-btn" title="Settings" aria-label="Settings" onClick={() => list('settings')}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></svg>
+          </button>
+        </header>
+        <div className="fields">
+          <div className="cover">{icon && <img alt="" src={icon} onError={(e) => (e.currentTarget.style.display = 'none')} />}</div>
+          {o.name ? (
+            <textarea className="title" aria-label="Title" rows={2} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} onBlur={o.name.blur} />
+          ) : (
+            <div className="title fixed">A PDF: named from the paper once it is read</div>
+          )}
+          <label htmlFor="ap-note">Note</label>
+          <textarea id="ap-note" className="note" rows={3} value={o.note.value} onChange={(e) => setNote(e.target.value)} onBlur={o.note.blur} />
+          <label htmlFor="ap-project">Project</label>
+          <div className="stack">
+            <select id="ap-project" value={o.pick} onChange={(e) => o.onPick(e.target.value)}>
+              <option value="">{NO_PROJECT}</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+              <option value={NEW}>New project…</option>
+            </select>
+            {o.pick === NEW && <input autoFocus aria-label="New project name" placeholder="New project name" value={newName} onChange={(e) => setNewName(e.target.value)} />}
+          </div>
+          {o.address && (
+            <>
+              <label htmlFor="ap-url">URL</label>
+              <input id="ap-url" readOnly value={o.address} title={o.address} onFocus={(e) => e.currentTarget.select()} />
+            </>
+          )}
+        </div>
+        <footer>
+          <button type="button" className="link-btn" onClick={() => list()}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2.5 4h1M6 4h7.5M2.5 8h1M6 8h7.5M2.5 12h1M6 12h7.5" /></svg>
+            Sessions
+          </button>
+          {o.foot}
+        </footer>
+      </form>
+    );
+  };
+
+  // On a session: the same window, to change what was said of it, or to remove it.
   const shown = tab?.session ? live.find((s) => s.id === tab.session) : undefined;
   if (tab && shown) {
     const pick = projectId ?? (projects.some((p) => p.id === shown.projectId) ? shown.projectId! : '');
@@ -76,43 +125,53 @@ export function AddPage() {
       const now = await db.sessions.get(shown.id);
       if (now) await putSession({ ...now, ...change });
     };
-    return (
-      <div className="add-page">
-        <h1>{shown.title}</h1>
-        {shown.source && <div className="source" title={shown.source}>{shown.source}</div>}
-        {projectField(pick, (id) => {
-          setProjectId(id);
-          if (id !== NEW) void save({ projectId: id || undefined });
-        })}
-        {pick === NEW && (
-          <div className="row">
-            <button className="btn primary" disabled={!newName.trim()} onClick={() => void chosen(NEW).then((id) => save({ projectId: id })).then(() => setProjectId(null))}>Move to the new project</button>
-          </div>
-        )}
-        <label>
-          Note
-          <textarea value={note ?? shown.description ?? ''} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== null && void save({ description: note.trim() || undefined })} />
-        </label>
-        {shown.source && (
-          <div className="row">
-            <button
-              className="btn"
-              title="Takes this session out of Research Tree and shows its page in this tab again"
-              disabled={busy}
-              onClick={() => {
-                setBusy(true);
-                void save({ deleted: true, ...(note !== null ? { description: note.trim() || undefined } : {}) })
-                  .then(() => sendTab(tab.id, shown.source!))
-                  .then(() => window.close());
-              }}
-            >
-              Remove, and return to the page
-            </button>
-          </div>
-        )}
-        {foot}
-      </div>
-    );
+    const rename = async () => {
+      const to = title?.trim();
+      if (!to || to === shown.title) return;
+      // The first panel shows the session's title, so it is renamed with it.
+      const root = await db.nodes.get(shown.rootNodeId);
+      if (root && root.title === shown.title) await putNode({ ...root, title: to });
+      await save({ title: to });
+    };
+    const keepNote = () => (note === null ? Promise.resolve() : save({ description: note.trim() || undefined }));
+    const done = async () => {
+      setBusy(true);
+      await rename();
+      await keepNote();
+      if (pick === NEW) await save({ projectId: await chosen(NEW) });
+      window.close();
+    };
+    return frame({
+      heading: 'Edit',
+      address: shown.source,
+      name: { value: title ?? shown.title, set: setTitle, blur: () => void rename() },
+      note: { value: note ?? shown.description ?? '', blur: () => void keepNote() },
+      pick,
+      onPick: (id) => {
+        setProjectId(id);
+        if (id !== NEW) void save({ projectId: id || undefined });
+      },
+      onSubmit: () => void done(),
+      foot: (
+        <>
+          <button
+            type="button"
+            className="btn remove"
+            title={shown.source ? 'Takes this session out of Research Tree and shows its page in this tab again' : 'Takes this session out of Research Tree and closes its tab'}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void save({ deleted: true })
+                .then(() => (shown.source ? sendTab(tab.id, shown.source) : closeSessionTabs(shown.id)))
+                .then(() => window.close());
+            }}
+          >
+            Remove
+          </button>
+          <button type="submit" className="btn primary" disabled={busy || (pick === NEW && !newName.trim())}>Save</button>
+        </>
+      ),
+    });
   }
 
   // On a page of the web: to be added, or already a session.
@@ -123,23 +182,16 @@ export function AddPage() {
       const root = nodes.find((n) => n.id === s.rootNodeId);
       return pdf ? root?.doc?.url === pdf : root?.web?.url === tab.url;
     });
-    if (same)
-      return (
-        <div className="add-page">
-          <h1>Already in Research Tree</h1>
-          <p>This page is the session “{same.title}”{projects.find((p) => p.id === same.projectId) ? ` in ${projects.find((p) => p.id === same.projectId)!.name}` : ''}.</p>
-          <div className="row">
-            <button className="btn primary" onClick={() => void openSessionTab(same.id).then(() => window.close())}>Open the session</button>
-          </div>
-          {foot}
-        </div>
-      );
     // The project first offered: that of the tab's group, else the one last added to.
     const offered = projects.find((p) => p.name === tab.group)?.id ?? (tab.group === NO_PROJECT ? '' : projects.find((p) => p.id === localStorage.getItem(LAST))?.id ?? '');
-    const pick = projectId ?? offered;
-    const name = title ?? tab.title;
+    const pick = projectId ?? (same ? (projects.some((p) => p.id === same.projectId) ? same.projectId! : '') : offered);
+    const name = title ?? (same ? same.title : tab.title);
     const add = async () => {
       setBusy(true);
+      if (same) {
+        await openSessionTab(same.id);
+        return window.close();
+      }
       const into = await chosen(pick);
       const made = await createSession(into, pdf ? { fingerprint: '', title: pdf, url: pdf, pages: 0 } : undefined, pdf ? undefined : { title: name.trim() || 'Web page', web: { url: tab.url } });
       await putSession({ ...made, source: tab.url, description: note?.trim() || undefined });
@@ -147,41 +199,33 @@ export function AddPage() {
       await showInTab(tab.id, made.id);
       window.close();
     };
-    return (
-      <form
-        className="add-page"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!busy) void add();
-        }}
-      >
-        <h1>Read in Research Tree</h1>
-        <div className="source" title={tab.url}>{tab.url}</div>
-        {!pdf && (
-          <label>
-            Title
-            <input value={name} onChange={(e) => setTitle(e.target.value)} />
-          </label>
-        )}
-        {projectField(pick, setProjectId)}
-        <label>
-          Note
-          <textarea placeholder="Why you are reading this (optional)" value={note ?? ''} onChange={(e) => setNote(e.target.value)} />
-        </label>
-        <div className="row">
-          <button className="btn primary" type="submit" disabled={busy || (pick === NEW && !newName.trim())}>Add</button>
-          <button className="btn" type="button" onClick={() => window.close()}>Cancel</button>
-        </div>
-        {foot}
-      </form>
-    );
+    return frame({
+      heading: same ? 'Saved' : 'New',
+      address: tab.url,
+      name: pdf && !same ? undefined : { value: name, set: same ? () => undefined : setTitle },
+      note: { value: note ?? (same ? same.description ?? '' : '') },
+      pick,
+      onPick: same ? () => undefined : setProjectId,
+      onSubmit: () => !busy && void add(),
+      foot: (
+        <>
+          <button type="submit" className="btn primary" disabled={busy || (pick === NEW && !newName.trim())}>{same ? 'Open' : 'Save'}</button>
+        </>
+      ),
+    });
   }
 
   return (
     <div className="add-page">
-      <h1>Research Tree</h1>
-      <p>On a web page or a PDF, this button reads it as a session.</p>
-      {foot}
+      <header>
+        <img alt="" src="../icon48.png" />
+        <h1>Research Tree</h1>
+      </header>
+      <p className="hint">On a web page or a PDF, this button saves it as a session to read.</p>
+      <footer>
+        <button className="link-btn" onClick={() => list('settings')}>Settings</button>
+        <button className="btn primary" onClick={() => list()}>Sessions</button>
+      </footer>
     </div>
   );
 }
