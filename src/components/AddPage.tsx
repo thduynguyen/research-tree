@@ -64,8 +64,12 @@ export function AddPage() {
     const folder = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M2 4.5a1 1 0 011-1h3.2l1.5 1.7H13a1 1 0 011 1v5.8a1 1 0 01-1 1H3a1 1 0 01-1-1z" /></svg>;
     const inbox = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"><path d="M2.5 9l1.7-5.5h7.6L13.5 9v3.5h-11zM2.5 9h3.2a2.3 2.3 0 004.6 0h3.2" /></svg>;
     let icon = '';
+    let host = '';
     try {
-      if (o.address) icon = `${new URL(o.address).origin}/favicon.ico`;
+      if (o.address) {
+        icon = `${new URL(o.address).origin}/favicon.ico`;
+        host = new URL(o.address).host.replace(/^www\./, '');
+      }
     } catch {
       // No address to take an icon from.
     }
@@ -86,20 +90,23 @@ export function AddPage() {
         </header>
         <div className="fields">
           <div className="cover">{icon && <img alt="" src={icon} onError={(e) => (e.currentTarget.style.display = 'none')} />}</div>
-          {o.name ? (
-            <textarea className="title" aria-label="Title" rows={2} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} onBlur={o.name.blur} />
-          ) : (
-            <div className="title fixed">A PDF: named from the paper once it is read</div>
-          )}
+          <div className="head">
+            {o.name ? (
+              <textarea className="title" aria-label="Title" rows={1} placeholder="Title" value={o.name.value} onChange={(e) => o.name!.set(e.target.value)} onBlur={o.name.blur} />
+            ) : (
+              <div className="title fixed">PDF, named from the paper once read</div>
+            )}
+            <div className="host">{host}</div>
+          </div>
           <label htmlFor="ap-note">Note</label>
           <textarea id="ap-note" className="note" rows={3} value={o.note.value} onChange={(e) => setNote(e.target.value)} onBlur={o.note.blur} />
           <label>Project</label>
           <div>
             <button type="button" className="ap-pick" aria-haspopup="listbox" onClick={() => { setQuery(''); setPicking(true); }}>
-              {folder}
+              {o.pick ? folder : inbox}
               <span>{o.pick === NEW ? newName : projects.find((p) => p.id === o.pick)?.name ?? NO_PROJECT}</span>
               {o.pick === NEW && <em>new</em>}
-              <svg className="chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5L6 7.5l3-3" /></svg>
+              <svg className="chev" aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" fill="currentColor"><path d="M0.5 2.5h7L4 6.5z" /></svg>
             </button>
           </div>
           {o.address && (
@@ -211,7 +218,7 @@ export function AddPage() {
         <>
           <button
             type="button"
-            className="ap-ghost danger"
+            className="ap-ghost remove"
             title={shown.source ? 'Takes this session out of Research Tree and shows its page in this tab again' : 'Takes this session out of Research Tree and closes its tab'}
             disabled={busy}
             onClick={() => {
@@ -221,6 +228,7 @@ export function AddPage() {
                 .then(() => window.close());
             }}
           >
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>
             Remove
           </button>
           <button type="submit" className="ap-primary" disabled={busy}>Save</button>
