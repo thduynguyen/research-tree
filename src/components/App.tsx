@@ -1,5 +1,5 @@
 import { setTabIcon } from '../tabIcon';
-import { NO_PROJECT, closeSessionTabs, fileThisTab, goToTabOf, groupOfThisTab, inPanel, openSessionTab, pageToOpen, renameGroups, sessionInAddress, showHere, tabbed, watchAsked, watchGroup, watchOpen } from '../tabs';
+import { NO_PROJECT, closeSessionTabs, fileThisTab, goToTabOf, closeThisTab, inPanel, openSessionTab, pageToOpen, renameGroups, sessionInAddress, showHere, tabbed, watchAsked, watchGroup, watchOpen } from '../tabs';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSession, db, putHighlight, putNode, putProject, putSession, removeBranches, uid } from '../db';
@@ -177,10 +177,10 @@ export function App() {
       const root = idx.byId.get(s.rootNodeId);
       return pdf ? root?.doc?.url === pdf : root?.web?.url === OPENING.url;
     });
-    // Already open in another tab: that tab is gone to, and this one returns to its page.
-    if (same) return void goToTabOf(same.id).then((there) => (there ? window.history.back() : showHere(same.id)));
+    // Already open in another tab: that tab is gone to, and this one is not needed.
+    if (same) return void goToTabOf(same.id).then((there) => (there ? closeThisTab() : showHere(same.id)));
     void navigator.locks.request('rt-projects', async () => {
-      const name = await groupOfThisTab().catch(() => '');
+      const name = OPENING.group;
       let projectId: string | undefined;
       if (name && name !== NO_PROJECT) {
         projectId = (await db.projects.toArray()).find((p) => !p.deleted && p.name === name)?.id;

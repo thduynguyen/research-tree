@@ -18,20 +18,19 @@ const asked = (name: string): string | null => (typeof location === 'undefined' 
 /** Whether this page is the list at the side of the browser's window, rather than a tab. */
 export const inPanel = tabbed && asked('panel') !== null;
 
-/** A page the reader asked, from the toolbar, to read as a session in this tab: its address and title. */
-export const pageToOpen = (): { url: string; title: string } | null => {
+/** A page the reader asked, from the toolbar, to read as a session in this tab: its address, its title and the name of the group of tabs it was in. */
+export const pageToOpen = (): { url: string; title: string; group: string } | null => {
   const url = tabbed ? asked('open') : null;
-  return url && /^https?:/.test(url) ? { url, title: asked('t') ?? '' } : null;
+  return url && /^https?:/.test(url) ? { url, title: asked('t') ?? '', group: asked('g') ?? '' } : null;
 };
 
 /** Shows a session in this tab, in place of what it shows now. */
 export const showHere = (id: string) => location.replace(`${page()}?s=${encodeURIComponent(id)}`);
 
-/** The name of the group this tab is in, if it is in a named one. */
-export async function groupOfThisTab(): Promise<string> {
+/** Closes this tab. */
+export async function closeThisTab(): Promise<void> {
   const me = await api.tabs.getCurrent();
-  if (!me || (me.groupId ?? -1) === -1) return '';
-  return (await api.tabGroups.get(me.groupId).catch(() => null))?.title ?? '';
+  if (me) await api.tabs.remove(me.id).catch(() => undefined);
 }
 
 /** Goes to another tab that already shows a session; false when there is none. */

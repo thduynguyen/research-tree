@@ -60,13 +60,20 @@ async function showHome() {
 }
 chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => undefined);
 
-// The toolbar button, on a page of the web: the page becomes a session, read in this same tab
-// (Back returns to the page as it was). On anything else (a session, a new tab, a page of the
-// browser's own) it shows the list.
+// The toolbar button, on a page of the web: the page becomes a session, in a tab that takes the
+// page's place (and its group). The page's own tab is closed, so that Back cannot lead out of the
+// session to a page that is no longer what the tab is for. On anything else (a session, a new
+// tab, a page of the browser's own) the button shows the list.
 function toSession(tab) {
   const url = tab?.url ?? '';
   if (!/^https?:/.test(url)) return showList(tab);
-  void chrome.tabs.update(tab.id, { url: `${APP}?open=${encodeURIComponent(url)}&t=${encodeURIComponent(tab.title ?? '')}` });
+  void (async () => {
+    const group = tab.groupId > -1 ? ((await chrome.tabGroups.get(tab.groupId).catch(() => null))?.title ?? '') : '';
+    const ask = `${APP}?open=${encodeURIComponent(url)}&t=${encodeURIComponent(tab.title ?? '')}&g=${encodeURIComponent(group)}`;
+    const made = await chrome.tabs.create({ url: ask, index: tab.index, windowId: tab.windowId, active: tab.active });
+    if (tab.groupId > -1) await chrome.tabs.group({ tabIds: [made.id], groupId: tab.groupId }).catch(() => undefined);
+    await chrome.tabs.remove(tab.id).catch(() => undefined);
+  })();
 }
 chrome.action.onClicked.addListener(toSession);
 
