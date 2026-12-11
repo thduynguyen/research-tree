@@ -208,19 +208,23 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
   const detachedSession = detached && ws.sessions.find((s) => !s.deleted && s.rootNodeId === detached.id);
   useEffect(() => {
     if (!detached && !paper && !marked) return;
+    const close = () => {
+      setDetached(null);
+      setPaper(null);
+      setMarked(null);
+      setDoomed(null);
+    };
     const dismiss = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest('.popover')) {
-        setDetached(null);
-        setPaper(null);
-        setMarked(null);
-        setDoomed(null);
-      }
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element).closest('.popover')) close();
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', dismiss);
+    // A press inside a web page never reaches this document: the page says so itself.
+    document.addEventListener('rt-activate', close);
     return () => {
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('keydown', dismiss);
+      document.removeEventListener('rt-activate', close);
     };
   }, [detached, paper, marked]);
 
@@ -759,7 +763,10 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
                     style={{ background: c.value }}
                     aria-label={`Change to ${c.name.toLowerCase()}`}
                     title={`Change to ${c.name.toLowerCase()}`}
-                    onClick={() => void ws.setColor(markedBranch.id, c.value)}
+                    onClick={() => {
+                      setMarked(null);
+                      void ws.setColor(markedBranch.id, c.value);
+                    }}
                   />
                 ),
               )}
@@ -800,7 +807,10 @@ export function Pane({ nodeId, variant, style, headExtra }: PaneProps) {
                   style={{ background: c.value }}
                   aria-label={`Change to ${c.name.toLowerCase()}`}
                   title={`Change to ${c.name.toLowerCase()}`}
-                  onClick={() => void ws.updateHighlight(markedHighlight.id, { color: c.value })}
+                  onClick={() => {
+                    setMarked(null);
+                    void ws.updateHighlight(markedHighlight.id, { color: c.value });
+                  }}
                 />
               ),
             )}
