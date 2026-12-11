@@ -1,6 +1,7 @@
 import { TUCK_RAIL } from '../rail';
 import { PAGE_ICON, noteSiteIcon } from '../tabIcon';
 import { tabbed } from '../tabs';
+import katex from 'katex';
 import { createElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { db, putNode, putSession } from '../db';
@@ -184,10 +185,56 @@ const IN_PAGE = `(() => {
       box.style.setProperty('display', 'none', 'important');
     }
   };
+  // An agent's page can leave formulas as their source in a box of code (Copilot does, for a
+  // conversation loaded again). The app is asked to set them, and each is shown in place of its
+  // source, which stays in the page, out of sight, for the page's own use.
+  const mathSet = new Map();
+  const mathAsked = new Set();
+  const setMath = () => {
+    if (!agentPage) return;
+    for (const out of document.querySelectorAll('[data-rt-math-out]')) {
+      const src = out.previousElementSibling;
+      if (!src || src !== out.__src || out.__tex !== src.textContent) out.remove();
+    }
+    const ask = [];
+    for (const code of document.querySelectorAll('code.language-math')) {
+      const block = code.closest('pre');
+      const src = block || code;
+      const tex = src.textContent;
+      const key = (block ? 'D' : 'I') + tex;
+      const html = mathSet.get(key);
+      const next = src.nextElementSibling;
+      const shown = next && next.hasAttribute('data-rt-math-out') ? next : null;
+      if (html === undefined) {
+        if (!mathAsked.has(key) && tex.trim()) {
+          mathAsked.add(key);
+          ask.push({ key, tex: tex.trim(), display: !!block });
+        }
+        continue;
+      }
+      // A formula that could not be set is left as the page shows it.
+      if (!html) continue;
+      if (!shown) {
+        const out = document.createElement(block ? 'div' : 'span');
+        out.setAttribute('data-rt-math-out', '');
+        out.__src = src;
+        out.__tex = tex;
+        out.innerHTML = html;
+        if (block) out.style.cssText = 'margin: 12px 0; overflow-x: auto; font-size: 1.15em;';
+        src.after(out);
+      }
+      src.style.setProperty('display', 'none', 'important');
+    }
+    if (ask.length) say('math', { list: ask });
+  };
+  rt.math = (set) => {
+    for (const key in set) mathSet.set(key, set[key]);
+    setMath();
+  };
   let hiding;
   new MutationObserver(() => {
     cancelAnimationFrame(hiding);
-    hiding = requestAnimationFrame(hideTheirs);
+    hiding = requestAnimationFrame(() => { hideTheirs(); setMath(); });
     // When the page last changed, so that one still at work (an agent answering) is not put to sleep.
     rt.changed = Date.now();
     clearTimeout(settle);
@@ -195,6 +242,7 @@ const IN_PAGE = `(() => {
     clearTimeout(repaint);
     repaint = setTimeout(paint, 400);
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  setMath();
   document.addEventListener(
     'click',
     (e) => {
@@ -789,6 +837,18 @@ export function LiveWeb({ node, marks, onOpen, onHighlight, onLink, onPdf, barSl
             return keepConversation(id, turns, agent);
           })
           .catch(() => undefined);
+      }
+      // Formulas the page left as their source: set here, and handed back to be shown.
+      if (said.kind === 'math') {
+        const set: Record<string, string> = {};
+        for (const { key, tex, display } of said.list as { key: string; tex: string; display: boolean }[]) {
+          try {
+            set[key] = katex.renderToString(tex, { output: 'mathml', displayMode: display, throwOnError: true });
+          } catch {
+            set[key] = '';
+          }
+        }
+        void el.executeJavaScript(`window.__rt && window.__rt.math(${JSON.stringify(set)})`).catch(() => undefined);
       }
       if (said.kind === 'places') {
         const scale = zoom.current;

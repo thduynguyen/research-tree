@@ -21,6 +21,11 @@ export const READ_CONVERSATION = `(() => {
   const walk = (n, depth) => {
     if (n.nodeType === 3) return n.data.replace(/\\s+/g, ' ');
     if (n.nodeType !== 1 || skip.test(n.tagName)) return '';
+    // A formula the app set in the page's place: its source, beside it, is what is read.
+    if (n.hasAttribute('data-rt-math-out')) return '';
+    // A formula the page left as its source (Copilot does, for a conversation loaded again).
+    if (n.tagName === 'PRE' && n.querySelector('code.language-math')) return '\n\n$$' + n.textContent.trim() + '$$\n\n';
+    if (n.tagName === 'CODE' && n.classList.contains('language-math')) return '$' + n.textContent.trim() + '$';
     // Mathematics, as it was written.
     if (n.classList.contains('katex')) {
       const tex = n.querySelector('annotation');
